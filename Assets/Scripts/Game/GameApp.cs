@@ -1,0 +1,103 @@
+using System.Collections;
+using UnityEngine;
+using Wujin.Sim;
+#if UNITY_WEIXINMINIGAME && !UNITY_EDITOR
+using WeChatWASM;
+#endif
+
+namespace Wujin
+{
+    /// <summary>《无尽纹章》全局启动器与场景路由（空场景自动挂载，无需序列化依赖）。</summary>
+    public sealed class GameApp : MonoBehaviour
+    {
+        public static GameApp Instance { get; private set; }
+        public static Camera MainCam { get; private set; }
+
+        HubScreen _hub;
+        BattleStageView _battleView;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void AutoBoot()
+        {
+            if (Instance != null) return;
+            var go = new GameObject("WujinGameApp");
+            DontDestroyOnLoad(go);
+            Instance = go.AddComponent<GameApp>();
+        }
+
+        void Awake()
+        {
+            Application.targetFrameRate = 60;
+            Input.multiTouchEnabled = false;
+
+            var camGo = new GameObject("MainCamera");
+            camGo.transform.SetParent(transform, false);
+            camGo.tag = "MainCamera";
+            MainCam = camGo.AddComponent<Camera>();
+            MainCam.orthographic = true;
+            MainCam.clearFlags = CameraClearFlags.SolidColor;
+            MainCam.backgroundColor = Theme.PanelDark;
+            camGo.AddComponent<AudioListener>();
+
+            UiKit.Init(transform);
+            SrpgAudio.Init(gameObject);
+            Profile.Load();
+
+            if (Application.isBatchMode)
+            {
+                EnterHub();
+                return;
+            }
+
+            StartCoroutine(BootSequence());
+        }
+
+        IEnumerator BootSequence()
+        {
+            var loading = LoadingView.Show();
+            bool cloudDone = false;
+            CloudSync.Imported += () =>
+            {
+                if (_hub != null) _hub.Rebuild();
+            };
+            CloudSync.Startup(() => cloudDone = true);
+
+            float t = 0f;
+            while (t < 1.35f || (!cloudDone && t < 3.2f))
+            {
+                t += Time.unscaledDeltaTime;
+                loading.SetProgress(Mathf.Clamp01(t / 1.4f), "正在展开纹章战棋沙盘...");
+                yield return null;
+            }
+            loading.SetProgress(1f, "欢迎来到无尽纹章");
+            yield return new WaitForSecondsRealtime(0.15f);
+
+            EnterHub();
+            loading.Close();
+#if UNITY_WEIXINMINIGAME && !UNITY_EDITOR
+            try { WX.HideLoadingPage(); } catch { }
+#endif
+        }
+
+        public void EnterHub()
+        {
+            if (_battleView != null) { Destroy(_battleView.gameObject); _battleView = null; }
+            if (_hub != null) { Destroy(_hub.gameObject); _hub = null; }
+            _hub = HubScreen.Open(UiKit.Root, EnterCampaignBattle, EnterTrialBattle);
+        }
+
+        public void EnterCampaignBattle()
+        {
+            if (_hub != null) { Destroy(_hub.gameObject); _hub = null; }
+            if (_battleView != null) { Destroy(_battleView.gameObject); _battleView = null; }
+            _battleView = BattleStageView.OpenCampaign(UiKit.Root, EnterHub);
+        }
+
+        public void EnterTrialBattle(BattleMode mode)
+        {
+            if (_hub != null) { Destroy(_hub.gameObject); _hub = null; }
+            if (_battleView != null) { Destroy(_battleView.gameObject); _battleView = null; }
+            _battleView = BattleStageView.OpenTrial(UiKit.Root, mode, EnterHub);
+        }
+    }
+}
