@@ -124,6 +124,9 @@ namespace Wujin
             return img;
         }
 
+        public static RectTransform WoodBoard(Transform parent, Vector2 size, Vector2 pos, string name = "WoodBoard")
+            => SlicedBox(parent, "ui_panel_wood", size, pos, Color.white, name).rectTransform;
+
         public static RectTransform ParchmentCard(Transform parent, Vector2 size, Vector2 pos, string name = "ParchmentCard")
             => SlicedBox(parent, "ui_9s_parchment", size, pos, Color.white, name).rectTransform;
 
@@ -300,7 +303,8 @@ namespace Wujin
             }
 
             float rightPad = showUpArrow ? 42f : 16f;
-            var valLbl = Label(row, valText, 22, valColor ?? Color.white, new Vector2(size.x * 0.5f - rightPad, 0f), new Vector2(160f, size.y), TextAnchor.MiddleRight, true, true);
+            int valFs = valText != null && valText.Length >= 7 ? 19 : 22;
+            var valLbl = Label(row, valText, valFs, valColor ?? Color.white, new Vector2(size.x * 0.5f - rightPad, 0f), new Vector2(Mathf.Max(160f, size.x - 168f), size.y), TextAnchor.MiddleRight, true, true);
             valLbl.rectTransform.pivot = new Vector2(1f, 0.5f);
 
             if (showUpArrow)
@@ -332,18 +336,116 @@ namespace Wujin
 
             if (!string.IsNullOrEmpty(topLeftBadge))
             {
-                var tag = RawBox(rt, new Vector2(Mathf.Min(size.x * 0.54f, 64f), 22f), new Vector2(-size.x * 0.5f + 34f, size.y * 0.5f - 16f), Theme.Hex("233044").WithA(0.86f), ArtCache.Rounded, "Tag");
-                Label(tag.transform, topLeftBadge, 13, Color.white, Vector2.zero, tag.rectTransform.sizeDelta, TextAnchor.MiddleCenter, true, true);
+                var tag = SlicedBox(rt, "ui_9s_dark_pill", new Vector2(Mathf.Min(size.x * 0.58f, 66f), 22f), new Vector2(-size.x * 0.5f + 33f, size.y * 0.5f - 14f), Color.white, "Tag");
+                Label(tag.transform, topLeftBadge, 12, Color.white, Vector2.zero, tag.rectTransform.sizeDelta, TextAnchor.MiddleCenter, true, true);
             }
 
             if (!string.IsNullOrEmpty(bottomRightText))
             {
-                var bl = Label(rt, bottomRightText, size.x >= 110f ? 18 : 15, Color.white, new Vector2(size.x * 0.5f - 10f, -size.y * 0.5f + 18f), new Vector2(size.x - 12f, 26f), TextAnchor.MiddleRight, true, true);
+                var bl = Label(rt, bottomRightText, size.x >= 110f ? 17 : 14, Color.white, new Vector2(size.x * 0.5f - 10f, -size.y * 0.5f + 16f), new Vector2(size.x - 14f, 24f), TextAnchor.MiddleRight, true, true);
                 bl.rectTransform.pivot = new Vector2(1f, 0.5f);
             }
 
             if (redDot)
-                RedDot(rt, new Vector2(size.x * 0.5f - 10f, size.y * 0.5f - 10f));
+                RedDot(rt, new Vector2(size.x * 0.5f - 8f, size.y * 0.5f - 8f), 22f);
+
+            if (onClick != null)
+                TapArea(rt, onClick);
+            return rt;
+        }
+
+        /// <summary>手绘竖版塔罗纹章大卡（用于战斗三选一圣坛：皇冠圆章 + 腰封铭牌 + 羊皮纸卷轴描述）。</summary>
+        public static RectTransform TarotEmblemCard(
+            Transform parent, int modRarity1To3, string iconKey, string title,
+            string synergyTag, string desc, string footerTag,
+            Vector2 size, Vector2 pos, float dealDelay, Action onClick)
+        {
+            var rt = MakeRect(parent, "Tarot_" + title);
+            rt.sizeDelta = size;
+            rt.anchoredPosition = pos;
+
+            RawBox(rt, new Vector2(size.x * 0.84f, size.y * 0.88f), new Vector2(0f, -12f), new Color(0f, 0f, 0f, 0.44f), ArtCache.Rounded, "Shadow");
+
+            var frame = Icon(rt, ArtCache.TarotKeyForRarity(modRarity1To3), size, Vector2.zero);
+            frame.preserveAspect = false;
+            frame.raycastTarget = true;
+
+            Color glowCol = modRarity1To3 >= 3
+                ? new Color(1f, 0.82f, 0.28f, 0.26f)
+                : (modRarity1To3 == 2 ? new Color(0.76f, 0.48f, 1f, 0.24f) : new Color(0.38f, 0.72f, 1f, 0.22f));
+            RawBox(rt, new Vector2(size.x * 0.44f, size.x * 0.44f), new Vector2(0f, size.y * 0.145f), glowCol, ArtCache.Circle, "MedallionGlow");
+
+            if (!string.IsNullOrEmpty(iconKey))
+            {
+                var ic = Icon(rt, iconKey, new Vector2(size.x * 0.42f, size.x * 0.42f), new Vector2(0f, size.y * 0.145f));
+                ic.gameObject.AddComponent<CampBobFx>().ScaleY = 0.024f;
+            }
+
+            int titleFs = !string.IsNullOrEmpty(title) && title.Length >= 7 ? 17 : 20;
+            Label(rt, title, titleFs, Color.white, new Vector2(0f, -size.y * 0.041f), new Vector2(size.x * 0.72f, 34f), TextAnchor.MiddleCenter, true, true);
+
+            if (!string.IsNullOrEmpty(synergyTag))
+            {
+                Color synCol = modRarity1To3 >= 3 ? Theme.Hex("B45309") : Theme.Hex("6D28D9");
+                Label(rt, synergyTag, 14, synCol, new Vector2(0f, -size.y * 0.132f), new Vector2(size.x * 0.62f, 24f), TextAnchor.MiddleCenter, true, false);
+            }
+
+            var descLbl = Label(rt, desc, 15, Theme.TextDark, new Vector2(0f, -size.y * 0.256f), new Vector2(size.x * 0.58f, size.y * 0.19f), TextAnchor.MiddleCenter, true, false);
+            descLbl.lineSpacing = 1.08f;
+
+            if (!string.IsNullOrEmpty(footerTag))
+            {
+                Color footCol = modRarity1To3 >= 3 ? Theme.Hex("C2410C") : modRarity1To3 == 2 ? Theme.Hex("7E22CE") : Theme.Hex("1D4ED8");
+                Label(rt, footerTag, 13, footCol, new Vector2(0f, -size.y * 0.362f), new Vector2(size.x * 0.62f, 22f), TextAnchor.MiddleCenter, true, false);
+            }
+
+            if (onClick != null)
+                TapArea(rt, onClick, "sfx_emblem_inscribe");
+
+            if (Application.isPlaying)
+                rt.gameObject.AddComponent<TarotDealFx>().Init(dealDelay);
+            return rt;
+        }
+
+        /// <summary>手绘 TCG 英雄肖像立绘卡（上窗二头身立绘 + 下窗内置羊皮纸铭牌与碎片条，彻底消除多层框嵌套）。</summary>
+        public static RectTransform HeroPortraitCard(
+            Transform parent, Wujin.Sim.HeroRarity rarity, string heroArt,
+            string classTag, string rightBadge, bool rightBadgeGreen,
+            string nameLine, string subLine, float shardRatio,
+            Vector2 size, Vector2 pos, bool owned, bool redDot, Action onClick)
+        {
+            var rt = MakeRect(parent, "HeroCard_" + heroArt);
+            rt.sizeDelta = size;
+            rt.anchoredPosition = pos;
+
+            var bg = rt.gameObject.AddComponent<Image>();
+            bg.sprite = ArtCache.Get(ArtCache.HeroCardKeyForRarity(rarity)) ?? ArtCache.InkCard;
+            bg.preserveAspect = false;
+            bg.color = owned ? Color.white : new Color(0.74f, 0.77f, 0.82f, 1f);
+            bg.raycastTarget = onClick != null;
+
+            RawBox(rt, new Vector2(size.x * 0.44f, size.x * 0.14f), new Vector2(0f, -size.y * 0.12f), Color.white, ArtCache.SoftShadow, "Shadow");
+            var hImg = Icon(rt, heroArt, new Vector2(size.x * 0.58f, size.x * 0.58f), new Vector2(0f, size.y * 0.105f),
+                owned ? Color.white : new Color(0.32f, 0.35f, 0.42f, 0.92f));
+            if (owned) hImg.gameObject.AddComponent<CampBobFx>().ScaleY = 0.022f;
+
+            if (!string.IsNullOrEmpty(classTag))
+            {
+                var cTag = SlicedBox(rt, "ui_9s_dark_pill", new Vector2(56f, 23f), new Vector2(-size.x * 0.26f, size.y * 0.355f), Color.white, "ClassTag");
+                Label(cTag.transform, classTag, 13, Color.white, Vector2.zero, new Vector2(50f, 20f), TextAnchor.MiddleCenter, true, true);
+            }
+
+            if (!string.IsNullOrEmpty(rightBadge))
+            {
+                var rTag = SlicedBox(rt, rightBadgeGreen ? "ui_9s_btn_green" : "ui_9s_dark_pill", new Vector2(62f, 24f), new Vector2(size.x * 0.25f, size.y * 0.355f), Color.white, "RightTag");
+                Label(rTag.transform, rightBadge, 13, Color.white, Vector2.zero, new Vector2(56f, 20f), TextAnchor.MiddleCenter, true, true);
+            }
+
+            Label(rt, nameLine, 17, Theme.TextDark, new Vector2(0f, -size.y * 0.292f), new Vector2(size.x * 0.74f, 24f), TextAnchor.MiddleCenter, true, false);
+            ProgressBar(rt, new Vector2(size.x * 0.70f, 18f), new Vector2(0f, -size.y * 0.378f), shardRatio, redDot ? Theme.Success : Theme.StatCyan, subLine);
+
+            if (redDot)
+                RedDot(rt, new Vector2(size.x * 0.43f, size.y * 0.43f), 24f);
 
             if (onClick != null)
                 TapArea(rt, onClick);
@@ -372,7 +474,7 @@ namespace Wujin
             }
 
             if (redDot)
-                RedDot(img.rectTransform, new Vector2(size.x * 0.5f - 8f, size.y * 0.5f - 8f));
+                RedDot(img.rectTransform, new Vector2(size.x * 0.5f - 12f, size.y * 0.5f - 10f), 22f);
 
             var btn = img.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
@@ -597,6 +699,39 @@ namespace Wujin
             _rt.anchoredPosition += new Vector2(0f, Time.unscaledDeltaTime * 48f);
             if (_t > 1.0f) _cg.alpha = Mathf.Clamp01(1f - (_t - 1.0f) / 0.45f);
             if (_t >= 1.45f) Destroy(gameObject);
+        }
+    }
+
+    /// <summary>三选一塔罗纹章卡错峰翻牌弹出动效。</summary>
+    public sealed class TarotDealFx : MonoBehaviour
+    {
+        float _delay;
+        float _t;
+        CanvasGroup _cg;
+
+        public void Init(float delay)
+        {
+            _delay = delay;
+            _cg = gameObject.GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
+            _cg.alpha = 0f;
+            transform.localScale = new Vector3(0.76f, 0.76f, 1f);
+        }
+
+        void Update()
+        {
+            _t += Time.unscaledDeltaTime;
+            if (_t < _delay) return;
+            float u = Mathf.Clamp01((_t - _delay) / 0.24f);
+            _cg.alpha = Mathf.Clamp01(u * 1.4f);
+            float overshoot = 1f + Mathf.Sin(u * Mathf.PI) * 0.06f * (1f - u * 0.5f);
+            float sc = Mathf.Lerp(0.76f, 1f, u) * overshoot;
+            transform.localScale = new Vector3(sc, sc, 1f);
+            if (u >= 1f)
+            {
+                transform.localScale = Vector3.one;
+                _cg.alpha = 1f;
+                Destroy(this);
+            }
         }
     }
 }

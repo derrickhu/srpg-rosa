@@ -247,9 +247,22 @@ namespace Wujin
             {
                 var r = results[0];
                 var hd = SrpgCatalog.Hero(r.Hero);
-                UiKit.RaritySlot(body, Theme.HeroRarityTier(hd.Rarity), hd.Art, new Vector2(196f, 196f), new Vector2(0f, 92f), Theme.RarityLabel(hd.Rarity), SrpgCatalog.ClassName(hd.Class));
-                string tag = r.IsNew ? "★ 新英雄正式入队！" : $"已拥有 → 自动转化碎片 +{r.ShardsConverted}";
-                UiKit.Label(body, $"{hd.Name} · {hd.Title}\n<size=20><color=#D97706>{tag}</color></size>", 26, Theme.TextDark, new Vector2(0f, -58f), new Vector2(520f, 78f), TextAnchor.MiddleCenter, true, false);
+                string tag = r.IsNew ? "★ 新英雄入队！" : $"转化碎片 +{r.ShardsConverted}";
+                UiKit.HeroPortraitCard(
+                    body,
+                    hd.Rarity,
+                    hd.Art,
+                    SrpgCatalog.ClassName(hd.Class),
+                    Theme.RarityLabel(hd.Rarity),
+                    r.IsNew,
+                    $"{hd.Name} · {hd.Title}",
+                    tag,
+                    1f,
+                    new Vector2(236f, 296f),
+                    new Vector2(0f, 62f),
+                    true,
+                    r.IsNew,
+                    null);
             }
             else
             {
@@ -258,16 +271,12 @@ namespace Wujin
                     var r = results[i];
                     var hd = SrpgCatalog.Hero(r.Hero);
                     float cx = -246f + (i % 5) * 123f;
-                    float cy = 136f - (i / 5) * 194f;
-                    UiKit.RaritySlot(
-                        body,
-                        Theme.HeroRarityTier(hd.Rarity),
-                        hd.Art,
-                        new Vector2(110f, 110f),
-                        new Vector2(cx, cy + 20f),
-                        r.IsNew ? "NEW!" : $"+{r.ShardsConverted}片",
-                        Theme.RarityLabel(hd.Rarity));
-                    UiKit.Label(body, hd.Name, 17, Theme.TextDark, new Vector2(cx, cy - 52f), new Vector2(114f, 26f), TextAnchor.MiddleCenter, true, false);
+                    float cy = 128f - (i / 5) * 188f;
+                    var cardImg = UiKit.Icon(body, ArtCache.HeroCardKeyForRarity(hd.Rarity), new Vector2(114f, 148f), new Vector2(cx, cy));
+                    cardImg.preserveAspect = false;
+                    UiKit.Icon(cardImg.transform, hd.Art, new Vector2(72f, 72f), new Vector2(0f, 18f));
+                    string sub = r.IsNew ? "<color=#16A34A>NEW!</color>" : $"+{r.ShardsConverted}片";
+                    UiKit.Label(cardImg.transform, $"{hd.Name}\n<size=12>{sub}</size>", 14, Theme.TextDark, new Vector2(0f, -48f), new Vector2(98f, 36f), TextAnchor.MiddleCenter, true, false);
                 }
             }
 

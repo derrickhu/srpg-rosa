@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Wujin.Sim;
 
@@ -29,6 +30,11 @@ namespace Wujin
         TerrainId? _selectedTicketKind;
         string _inspectedEnemyUid;
         string _lastStageBossArt = "boss_bloodfang";
+
+        RectTransform _dragGhost;
+        Text _dragGhostTip;
+        Image _dragHoverTile;
+        CanvasGroup _dragSourceDim;
 
         readonly Dictionary<string, SrpgPuppet> _puppets = new Dictionary<string, SrpgPuppet>();
         bool _playingCombatLoop;
@@ -274,11 +280,12 @@ namespace Wujin
                         var spec = SrpgCatalog.Terrain(tid);
                         if (!string.IsNullOrEmpty(spec.Art))
                             UiKit.Icon(_terrainLayer, spec.Art, new Vector2(_cellSize * 0.94f, _cellSize * 0.94f), pos);
-                        if (!string.IsNullOrEmpty(spec.Badge))
+                        bool hasUnitOnCell = _battle.UnitAt(cell) != null;
+                        if (!hasUnitOnCell && !string.IsNullOrEmpty(spec.Badge))
                         {
-                            var badge = UiKit.SlicedBox(_terrainLayer, "ui_9s_dark_pill", new Vector2(72f, 24f), pos + new Vector2(0f, -_cellSize * 0.34f), Color.white, "Badge");
+                            var badge = UiKit.SlicedBox(_terrainLayer, "ui_9s_dark_pill", new Vector2(68f, 22f), pos + new Vector2(0f, -_cellSize * 0.34f), Color.white, "Badge");
                             Color bCol = (tid == TerrainId.High || tid == TerrainId.Forest || tid == TerrainId.Blood || tid == TerrainId.Lever) ? Theme.Gold : Theme.WarnOnDark;
-                            UiKit.Label(badge.transform, spec.Badge, 13, bCol, Vector2.zero, new Vector2(68f, 20f), TextAnchor.MiddleCenter, true, true);
+                            UiKit.Label(badge.transform, spec.Badge, 12, bCol, Vector2.zero, new Vector2(64f, 18f), TextAnchor.MiddleCenter, true, true);
                         }
                     }
                 }
@@ -290,9 +297,9 @@ namespace Wujin
                 var links = _battle.GetCounterPreviewLinks();
                 foreach (var lk in links)
                 {
-                    Vector2 p = CellToPos(lk.Ally.Pos) + new Vector2(_cellSize * 0.24f, -_cellSize * 0.34f);
-                    var tag = UiKit.SlicedBox(_fxLayer, lk.Advantage ? "ui_9s_btn_green" : "ui_9s_btn_red", new Vector2(58f, 26f), p, Color.white, "Cnt");
-                    UiKit.Label(tag.transform, lk.Advantage ? "克制↑" : "被克↓", 13, Color.white, Vector2.zero, new Vector2(54f, 22f), TextAnchor.MiddleCenter, true, true);
+                    Vector2 p = CellToPos(lk.Ally.Pos) + new Vector2(0f, _cellSize * 0.80f);
+                    var tag = UiKit.SlicedBox(_fxLayer, lk.Advantage ? "ui_9s_btn_green" : "ui_9s_btn_red", new Vector2(52f, 22f), p, Color.white, "Cnt");
+                    UiKit.Label(tag.transform, lk.Advantage ? "克制↑" : "被克↓", 12, Color.white, Vector2.zero, new Vector2(48f, 18f), TextAnchor.MiddleCenter, true, true);
                 }
             }
         }
@@ -310,6 +317,10 @@ namespace Wujin
                 var uid = u.Uid;
                 var pup = SrpgPuppet.Create(_unitLayer, u, CellToPos(u.Pos), _cellSize, () => OnUnitClicked(uid));
                 pup.SyncBars(u.Hp, u.MaxHp, u.Shield, u.Energy, _battle.FocusEnemyUid == u.Uid);
+                if (_battle.Phase == BattlePhase.Deploy && u.Faction == Faction.Player)
+                {
+                    pup.Rect.gameObject.AddComponent<DeployDragHook>().BindHero(this, u.HeroId, u.Pos, u.Art, u.Name);
+                }
                 _puppets[u.Uid] = pup;
             }
         }
@@ -469,12 +480,17 @@ namespace Wujin
                 int cnt = _battle.TicketsLeft[(int)tk];
                 bool sel = _selectedTicketKind == tk;
                 BtnSkin sk = sel ? BtnSkin.Yellow : (cnt > 0 ? BtnSkin.Blue : BtnSkin.Gray);
-                UiKit.GlossyBtn(ticketBar, $"{SrpgCatalog.Terrain(tk).Name}×{cnt}", new Vector2(114f, 44f), new Vector2(-194f + i * 120f, 0f), sk, () =>
+                var tBtn = UiKit.GlossyBtn(ticketBar, $"{SrpgCatalog.Terrain(tk).Name}×{cnt}", new Vector2(114f, 44f), new Vector2(-194f + i * 120f, 0f), sk, () =>
                 {
                     if (cnt <= 0) { UiKit.Toast("可在行商营地购买或点右侧免费领高地券"); return; }
                     _selectedTicketKind = _selectedTicketKind == tk ? (TerrainId?)null : tk;
                     RefreshHudForPhase(null);
                 }, 16);
+                if (cnt > 0)
+                {
+                    var spec = SrpgCatalog.Terrain(tk);
+                    tBtn.gameObject.AddComponent<DeployDragHook>().BindTicket(this, tk, spec.Art, spec.Name + "券");
+                }
             }
 
             UiKit.GlossyBtn(ticketBar, "+高地券", new Vector2(112f, 44f), new Vector2(292f, 0f), BtnSkin.Green, () =>
@@ -483,13 +499,15 @@ namespace Wujin
                 {
                     _battle.GrantBonusTicket(TerrainId.High, 1);
                     _selectedTicketKind = TerrainId.High;
-                    UiKit.Toast("获得高地券×1！点击棋盘平地即可铺设");
+                    UiKit.Toast("获得高地券×1！拖入棋盘平地即可铺设");
                     RefreshHudForPhase(null);
                 });
             }, 16);
 
-            // 2. 羊皮纸出战英雄手牌栏（6阶品质框）
-            var bench = UiKit.ParchmentCard(tray, new Vector2(722f, 124f), new Vector2(0f, baseY + 8f), "HeroBench");
+            // 2. 羊皮纸出战英雄手牌栏（支持直接按住拖拽上阵 / 互换 / 拖回撤下）
+            var bench = UiKit.ParchmentCard(tray, new Vector2(722f, 128f), new Vector2(0f, baseY + 8f), "HeroBench");
+            UiKit.Label(bench, "按住英雄或地形券拖入棋盘布阵（拖到已上阵友军处可直接互换/替换）", 13, Theme.TextMuted, new Vector2(0f, 50f), new Vector2(680f, 18f), TextAnchor.MiddleCenter, true, false);
+
             var owned = new List<HeroId>();
             for (int i = 0; i < SrpgCatalog.HeroCount; i++)
                 if (Profile.S.HeroStar[i] > 0) owned.Add((HeroId)i);
@@ -500,25 +518,38 @@ namespace Wujin
             {
                 var hid = owned[i];
                 var hdef = SrpgCatalog.Hero(hid);
-                bool deployed = _battle.Units.Exists(u => u.Alive && u.Faction == Faction.Player && u.HeroId == hid);
+                var onBoardUnit = _battle.Units.Find(u => u.Alive && u.Faction == Faction.Player && u.HeroId == hid);
+                bool deployed = onBoardUnit != null;
                 bool sel = _selectedDeployHero == hid && !_selectedTicketKind.HasValue;
 
                 var capH = hid;
                 int rar = sel ? 5 : Theme.HeroRarityTier(hdef.Rarity);
-                UiKit.RaritySlot(
+                float slotSz = sel ? 94f : 88f;
+                var slotRt = UiKit.RaritySlot(
                     bench,
                     rar,
-                    hdef.Art,
-                    new Vector2(sel ? 102f : 94f, sel ? 102f : 94f),
-                    new Vector2(startX + i * 112f, 2f),
-                    $"{hdef.Name}★{Profile.S.HeroStar[(int)hid]}",
-                    deployed ? "已上" : null,
+                    null,
+                    new Vector2(slotSz, slotSz),
+                    new Vector2(startX + i * 112f, -6f),
+                    null,
+                    null,
                     () =>
                     {
                         _selectedTicketKind = null;
                         _selectedDeployHero = capH;
                         RefreshHudForPhase(null);
                     });
+                UiKit.Icon(slotRt, hdef.Art, new Vector2(slotSz * 0.72f, slotSz * 0.72f), new Vector2(0f, 8f));
+                if (deployed)
+                {
+                    var depTag = UiKit.SlicedBox(slotRt, "ui_9s_btn_green", new Vector2(46f, 20f), new Vector2(-slotSz * 0.5f + 26f, slotSz * 0.5f - 13f), Color.white, "DepTag");
+                    UiKit.Label(depTag.transform, "已上", 11, Color.white, Vector2.zero, new Vector2(42f, 18f), TextAnchor.MiddleCenter, true, true);
+                }
+                var nameBar = UiKit.SlicedBox(slotRt, "ui_9s_dark_pill", new Vector2(slotSz - 8f, 20f), new Vector2(0f, -slotSz * 0.5f + 12f), Color.white, "NameStrip");
+                UiKit.Label(nameBar.transform, $"{hdef.Name}★{Profile.S.HeroStar[(int)hid]}", 12, Color.white, Vector2.zero, new Vector2(slotSz - 12f, 18f), TextAnchor.MiddleCenter, true, true);
+
+                slotRt.gameObject.AddComponent<DeployDragHook>().BindHero(
+                    this, capH, deployed ? (Cell?)onBoardUnit.Pos : null, hdef.Art, hdef.Name);
             }
 
             // 3. 推荐布阵 & 开始战斗大按钮
@@ -903,46 +934,71 @@ namespace Wujin
                 LoadCurrentRunNode();
         }
 
+        /// <summary>手绘塔罗圣坛 · 竖版三卡牌并排三选一（彻底替代旧版纵向列表，零按钮重叠）。</summary>
         void ShowLootChoiceModal()
         {
             var s = Profile.S;
             var choices = s.Run.PendingLootChoices;
-            UiKit.OpenStandardModal(
-                "纹章圣坛 · 三选一铭刻",
-                new Vector2(696f, 890f),
-                "ui_stage_sanctuary",
-                148f,
-                out var stage,
-                out var body);
 
-            UiKit.Icon(stage, "ui_crest_wings", new Vector2(156f, 118f), Vector2.zero);
-            UiKit.SectionBanner(body, "同流派凑齐 2 / 4 枚激活强力棋盘共鸣", new Vector2(636f, 38f), new Vector2(0f, 286f), false, 18);
+            UiKit.Clear(UiKit.ModalRoot);
+            var mask = UiKit.RawBox(UiKit.ModalRoot, Vector2.zero, Vector2.zero, new Color(0.05f, 0.07f, 0.12f, 0.90f), ArtCache.White, "TarotLootAltar").rectTransform;
+            UiKit.Stretch(mask);
+            mask.GetComponent<Image>().raycastTarget = true;
 
-            for (int i = 0; i < choices.Count; i++)
+            var bgImg = UiKit.CoverBg(mask, "ui_stage_sanctuary", Theme.Hex("131B2E"));
+            bgImg.color = new Color(0.55f, 0.62f, 0.78f, 0.42f);
+            var dim = UiKit.RawBox(mask, Vector2.zero, Vector2.zero, new Color(0.04f, 0.06f, 0.11f, 0.66f), ArtCache.White, "AltarVignette");
+            UiKit.Stretch(dim.rectTransform);
+
+            // 1. 顶部双翼绯红铭牌 + 流派共鸣金色引导条
+            UiKit.WingedPlaque(mask, "纹章圣坛 · 三选一铭刻", new Vector2(0f, 462f), new Vector2(456f, 92f), 27);
+            UiKit.SectionBanner(mask, "同流派凑齐 2 / 4 枚激活强力棋盘共鸣", new Vector2(626f, 40f), new Vector2(0f, 382f), false, 18);
+
+            // 2. 中部 3 张竖版塔罗纹章大卡并排陈列
+            int count = Mathf.Min(3, choices.Count);
+            float spacing = 240f;
+            float startX = -(count - 1) * 0.5f * spacing;
+
+            for (int i = 0; i < count; i++)
             {
                 var m = SrpgCatalog.FindMod(choices[i]);
                 int curSyn = 0;
                 foreach (var id in s.Run.ModIds)
                     if (SrpgCatalog.FindMod(id).Synergy == m.Synergy) curSyn++;
 
-                float y = 166f - i * 168f;
-                var card = UiKit.TaskCard(body, new Vector2(638f, 154f), new Vector2(0f, y), "Mod_" + i);
-                UiKit.RaritySlot(card, Theme.HeroRarityTier(m.Rarity), m.Icon, new Vector2(96f, 96f), new Vector2(-248f, 4f), Theme.RarityLabel(m.Rarity));
-                UiKit.Label(card, $"{m.Name}   <color=#2563EB>【{SrpgCatalog.SynergyName(m.Synergy)} {curSyn + 1}/4】</color>", 22, Theme.TextDark, new Vector2(44f, 36f), new Vector2(448f, 32f), TextAnchor.MiddleLeft, true, false);
-                UiKit.Label(card, m.Desc, 18, Theme.TextBrown, new Vector2(44f, -18f), new Vector2(448f, 64f), TextAnchor.MiddleLeft, false, false);
+                int rarTier = m.Rarity == HeroRarity.Legend ? 3 : (m.Rarity == HeroRarity.Epic ? 2 : 1);
+                string synTag = $"◆ {SrpgCatalog.SynergyName(m.Synergy)} {curSyn + 1}/4 ◆";
+                string footTag = m.ExclusiveHero.HasValue
+                    ? "★ 本命专属纹章"
+                    : $"{Theme.RarityLabel(m.Rarity)} · 点击铭刻";
 
                 int capIdx = i;
-                UiKit.TapArea(card, () =>
-                {
-                    SrpgAudio.Play("sfx_emblem_inscribe");
-                    SrpgMeta.ChooseRunLoot(s, capIdx);
-                    Profile.Save();
-                    UiKit.Clear(UiKit.ModalRoot);
-                    LoadCurrentRunNode();
-                });
+                UiKit.TarotEmblemCard(
+                    mask,
+                    rarTier,
+                    m.Icon,
+                    m.Name,
+                    synTag,
+                    m.Desc,
+                    footTag,
+                    new Vector2(230f, 460f),
+                    new Vector2(startX + i * spacing, 82f),
+                    i * 0.08f,
+                    () =>
+                    {
+                        SrpgMeta.ChooseRunLoot(s, capIdx);
+                        Profile.Save();
+                        UiKit.Clear(UiKit.ModalRoot);
+                        LoadCurrentRunNode();
+                    });
             }
 
-            UiKit.GlossyBtn(body, "重随词条", new Vector2(266f, 70f), new Vector2(-168f, -264f), BtnSkin.Blue, () =>
+            // 3. 当前已持有纹章统计胶囊（与上方卡牌留足 58px 呼吸间距）
+            var heldPill = UiKit.SlicedBox(mask, "ui_9s_dark_pill", new Vector2(540f, 38f), new Vector2(0f, -206f), Color.white, "HeldInfo");
+            UiKit.Label(heldPill.transform, $"当前本局已铭刻纹章：{s.Run.ModIds.Count} 枚  ·  点击任意卡牌直接铭刻", 16, Theme.Gold, Vector2.zero, new Vector2(516f, 32f), TextAnchor.MiddleCenter, true, true);
+
+            // 4. 底部双操作按钮（位于 y = -302，与卡牌底边 -148 相距超过 150px，彻底零遮挡！）
+            UiKit.GlossyBtn(mask, "重随词条", new Vector2(268f, 74f), new Vector2(-164f, -302f), BtnSkin.Blue, () =>
             {
                 Profile.WatchRewardedAd("loot_reroll", () =>
                 {
@@ -950,9 +1006,9 @@ namespace Wujin
                     Profile.Save();
                     ShowLootChoiceModal();
                 });
-            }, 23);
+            }, 24);
 
-            UiKit.GlossyBtn(body, "全收三枚纹章!", new Vector2(316f, 70f), new Vector2(142f, -264f), BtnSkin.Yellow, () =>
+            UiKit.GlossyBtn(mask, "全收三枚纹章!", new Vector2(318f, 74f), new Vector2(146f, -302f), BtnSkin.Yellow, () =>
             {
                 Profile.WatchRewardedAd("loot_take_all", () =>
                 {
@@ -1239,11 +1295,244 @@ namespace Wujin
 
         void ExitToHub()
         {
+            CleanupDragVisuals();
             StopAllCoroutines();
             UiKit.Clear(UiKit.ModalRoot);
             if (_root != null) Destroy(_root.gameObject);
             _onExitToHub?.Invoke();
             Destroy(gameObject);
         }
+
+        // ==================== 战前布阵丝滑拖拽交互系统（手牌上阵 / 棋盘调位互换 / 拖回下阵 / 拖拽铺地形券） ====================
+
+        Camera EventCamera => UiKit.Canvas != null && UiKit.Canvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? UiKit.Canvas.worldCamera
+            : null;
+
+        bool TryScreenToBoardCell(Vector2 screenPos, out Cell cell, out Vector2 boardLocalPos)
+        {
+            cell = default;
+            boardLocalPos = Vector2.zero;
+            if (_boardRect == null || _battle == null) return false;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_boardRect, screenPos, EventCamera, out boardLocalPos))
+                return false;
+
+            float bw = _cellSize * _battle.Width;
+            float bh = _cellSize * _battle.Height;
+            int gx = Mathf.FloorToInt((boardLocalPos.x + bw * 0.5f) / _cellSize);
+            int gy = Mathf.FloorToInt((boardLocalPos.y + bh * 0.5f) / _cellSize);
+            if (gx < 0 || gx >= _battle.Width || gy < 0 || gy >= _battle.Height)
+                return false;
+
+            cell = new Cell(gx, gy);
+            return true;
+        }
+
+        internal void BeginDeployDrag(DeployDragHook hook, PointerEventData ev)
+        {
+            if (_battle == null || _battle.Phase != BattlePhase.Deploy) return;
+            CleanupDragVisuals();
+
+            if (hook.Hero.HasValue)
+            {
+                _selectedTicketKind = null;
+                _selectedDeployHero = hook.Hero.Value;
+                if (hook.BoardCell.HasValue)
+                {
+                    var cg = hook.GetComponent<CanvasGroup>() ?? hook.gameObject.AddComponent<CanvasGroup>();
+                    cg.alpha = 0.36f;
+                    _dragSourceDim = cg;
+                }
+            }
+            else if (hook.Ticket.HasValue)
+            {
+                _selectedTicketKind = hook.Ticket.Value;
+            }
+
+            _dragGhost = UiKit.MakeRect(_root, "DeployDragGhost");
+            _dragGhost.sizeDelta = new Vector2(130f, 130f);
+            var ghostCg = _dragGhost.gameObject.AddComponent<CanvasGroup>();
+            ghostCg.blocksRaycasts = false;
+
+            UiKit.RawBox(_dragGhost, new Vector2(104f, 104f), Vector2.zero, new Color(1f, 0.88f, 0.36f, 0.32f), ArtCache.Circle, "Aura");
+            UiKit.Icon(_dragGhost, hook.ArtKey, new Vector2(112f, 112f), new Vector2(0f, 10f));
+            var pill = UiKit.SlicedBox(_dragGhost, "ui_9s_dark_pill", new Vector2(128f, 26f), new Vector2(0f, -54f), Color.white, "Tip");
+            _dragGhostTip = UiKit.Label(pill.transform, hook.DisplayName, 13, Theme.Gold, Vector2.zero, new Vector2(120f, 22f), TextAnchor.MiddleCenter, true, true);
+
+            _dragHoverTile = UiKit.RawBox(_overlayLayer, new Vector2(_cellSize - 2f, _cellSize - 2f), Vector2.zero, new Color(1f, 0.92f, 0.35f, 0.48f), ArtCache.Rounded, "DragHover");
+            _dragHoverTile.gameObject.SetActive(false);
+
+            UpdateDeployDrag(hook, ev);
+        }
+
+        internal void UpdateDeployDrag(DeployDragHook hook, PointerEventData ev)
+        {
+            if (_dragGhost == null || _battle == null || _battle.Phase != BattlePhase.Deploy) return;
+
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_root, ev.position, EventCamera, out var rootPt))
+                _dragGhost.anchoredPosition = rootPt + new Vector2(0f, 34f);
+
+            bool onCell = TryScreenToBoardCell(ev.position, out var c, out var boardPt);
+            if (onCell)
+            {
+                _dragHoverTile.gameObject.SetActive(true);
+                _dragHoverTile.rectTransform.anchoredPosition = CellToPos(c);
+
+                if (hook.Hero.HasValue)
+                {
+                    bool ok = _battle.IsDeployCell(c);
+                    var occ = _battle.UnitAt(c);
+                    _dragHoverTile.color = ok ? new Color(0.35f, 0.98f, 0.56f, 0.52f) : new Color(0.96f, 0.32f, 0.28f, 0.45f);
+                    if (_dragGhostTip != null)
+                        _dragGhostTip.text = !ok ? "仅前排绿格可布阵" : (occ != null && occ.Faction == Faction.Player && occ.HeroId != hook.Hero.Value ? $"与 {occ.Name} 互换/替换" : $"部署 {hook.DisplayName}");
+                }
+                else if (hook.Ticket.HasValue)
+                {
+                    bool ok = _battle.GetTerrain(c) == TerrainId.Plain && c.Y < _battle.Height - 1
+                        && (SrpgCatalog.Terrain(hook.Ticket.Value).Passable || _battle.UnitAt(c) == null);
+                    _dragHoverTile.color = ok ? new Color(1f, 0.88f, 0.32f, 0.52f) : new Color(0.96f, 0.32f, 0.28f, 0.45f);
+                    if (_dragGhostTip != null)
+                        _dragGhostTip.text = ok ? $"铺设{hook.DisplayName}" : "需空旷平地格";
+                }
+            }
+            else
+            {
+                _dragHoverTile.gameObject.SetActive(false);
+                float bh = _cellSize * _battle.Height;
+                if (hook.Hero.HasValue && hook.BoardCell.HasValue && boardPt.y < -bh * 0.5f - 8f)
+                {
+                    if (_dragGhostTip != null) _dragGhostTip.text = "↓ 松手撤回手牌";
+                }
+                else if (_dragGhostTip != null)
+                {
+                    _dragGhostTip.text = hook.DisplayName;
+                }
+            }
+        }
+
+        internal void EndDeployDrag(DeployDragHook hook, PointerEventData ev)
+        {
+            bool hadGhost = _dragGhost != null;
+            CleanupDragVisuals();
+            if (!hadGhost || _battle == null || _battle.Phase != BattlePhase.Deploy) return;
+
+            bool onCell = TryScreenToBoardCell(ev.position, out var c, out var boardPt);
+            if (hook.Ticket.HasValue)
+            {
+                if (onCell)
+                {
+                    var tk = hook.Ticket.Value;
+                    if (_battle.PlaceTerrainTicket(tk, c))
+                    {
+                        SrpgAudio.Play("sfx_place_high");
+                        Profile.Save();
+                        if (_battle.TicketsLeft[(int)tk] <= 0) _selectedTicketKind = null;
+                        RefreshBoardStaticLayers();
+                        RefreshHudForPhase(null);
+                    }
+                    else
+                    {
+                        UiKit.Toast("请将地形券拖至空旷平地格铺设");
+                    }
+                }
+                return;
+            }
+
+            if (hook.Hero.HasValue)
+            {
+                var hid = hook.Hero.Value;
+                if (onCell)
+                {
+                    if (!_battle.IsDeployCell(c))
+                    {
+                        UiKit.Toast("请拖入下方绿色布阵区格内");
+                        return;
+                    }
+                    if (_battle.PlaceOrMoveHero(hid, c))
+                    {
+                        SrpgAudio.Play("sfx_deploy");
+                        RefreshBoardStaticLayers();
+                        RebuildAllPuppets();
+                        RefreshHudForPhase(null);
+                    }
+                    else
+                    {
+                        UiKit.Toast($"上阵已满 ({_battle.Loadout.MaxDeploy}人)！直接拖到棋盘已上阵英雄身上即可替换");
+                    }
+                    return;
+                }
+
+                float bh = _cellSize * _battle.Height;
+                if (hook.BoardCell.HasValue && boardPt.y < -bh * 0.5f - 8f)
+                {
+                    if (_battle.RemoveDeployedHero(hook.BoardCell.Value))
+                    {
+                        SrpgAudio.Play("ui_click");
+                        RefreshBoardStaticLayers();
+                        RebuildAllPuppets();
+                        RefreshHudForPhase(null);
+                    }
+                    else
+                    {
+                        UiKit.Toast("棋盘上至少需保留 1 名出战英雄");
+                    }
+                }
+            }
+        }
+
+        void CleanupDragVisuals()
+        {
+            if (_dragSourceDim != null)
+            {
+                _dragSourceDim.alpha = 1f;
+                _dragSourceDim = null;
+            }
+            if (_dragGhost != null)
+            {
+                Destroy(_dragGhost.gameObject);
+                _dragGhost = null;
+                _dragGhostTip = null;
+            }
+            if (_dragHoverTile != null)
+            {
+                Destroy(_dragHoverTile.gameObject);
+                _dragHoverTile = null;
+            }
+        }
+    }
+
+    /// <summary>战前布阵手牌、棋盘友军与地形券通用拖拽挂载器。</summary>
+    public sealed class DeployDragHook : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+    {
+        BattleStageView _stage;
+        public HeroId? Hero { get; private set; }
+        public Cell? BoardCell { get; private set; }
+        public TerrainId? Ticket { get; private set; }
+        public string ArtKey { get; private set; }
+        public string DisplayName { get; private set; }
+
+        public void BindHero(BattleStageView stage, HeroId hero, Cell? boardCell, string artKey, string name)
+        {
+            _stage = stage;
+            Hero = hero;
+            BoardCell = boardCell;
+            Ticket = null;
+            ArtKey = artKey;
+            DisplayName = name;
+        }
+
+        public void BindTicket(BattleStageView stage, TerrainId tk, string artKey, string name)
+        {
+            _stage = stage;
+            Ticket = tk;
+            Hero = null;
+            BoardCell = null;
+            ArtKey = artKey;
+            DisplayName = name;
+        }
+
+        public void OnBeginDrag(PointerEventData eventData) => _stage?.BeginDeployDrag(this, eventData);
+        public void OnDrag(PointerEventData eventData) => _stage?.UpdateDeployDrag(this, eventData);
+        public void OnEndDrag(PointerEventData eventData) => _stage?.EndDeployDrag(this, eventData);
     }
 }

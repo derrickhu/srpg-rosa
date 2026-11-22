@@ -27,10 +27,10 @@ namespace Wujin
         // --- 战场与营地底色 ---
         public static readonly Color MeadowBg = Hex("557536");
         public static readonly Color CampGrass = Hex("4D6E33");
-        public static readonly Color GridLine = new Color(0.10f, 0.08f, 0.06f, 0.16f);
-        public static readonly Color DeployFill = new Color(0.42f, 0.90f, 0.48f, 0.34f);
-        public static readonly Color DeployBorder = new Color(0.16f, 0.65f, 0.24f, 0.88f);
-        public static readonly Color ThreatFill = new Color(0.94f, 0.28f, 0.24f, 0.32f);
+        public static readonly Color GridLine = new Color(0.12f, 0.09f, 0.06f, 0.14f);
+        public static readonly Color DeployFill = new Color(0.24f, 0.82f, 0.48f, 0.22f);
+        public static readonly Color DeployBorder = new Color(0.92f, 0.96f, 0.72f, 0.78f);
+        public static readonly Color ThreatFill = new Color(0.94f, 0.28f, 0.24f, 0.30f);
 
         // --- UI 面板与羊皮纸层级 ---
         public static readonly Color Panel = Hex("465470");
@@ -218,6 +218,12 @@ namespace Wujin
         public static string SlotKeyForHeroRarity(HeroRarity r)
             => r == HeroRarity.Legend ? "ui_slot_r5" : r == HeroRarity.Epic ? "ui_slot_r4" : "ui_slot_r3";
 
+        public static string HeroCardKeyForRarity(HeroRarity r)
+            => r == HeroRarity.Legend ? "ui_herocard_legend" : r == HeroRarity.Epic ? "ui_herocard_epic" : "ui_herocard_rare";
+
+        public static string TarotKeyForRarity(int modRarity1To3)
+            => modRarity1To3 >= 3 ? "ui_tarot_legend" : modRarity1To3 == 2 ? "ui_tarot_epic" : "ui_tarot_rare";
+
         public static string BtnSkinKey(BtnSkin skin)
         {
             switch (skin)
@@ -236,19 +242,20 @@ namespace Wujin
 
         static Vector4 DefaultBorderFor(string stem)
         {
+            if (stem == "ui_panel_wood") return new Vector4(56, 56, 56, 56);
             if (stem == "ui_9s_parchment") return new Vector4(34, 38, 34, 34);
             if (stem == "ui_9s_modal_shell") return new Vector4(30, 32, 30, 30);
-            if (stem == "ui_9s_header_blue") return new Vector4(28, 26, 28, 36);
+            if (stem == "ui_9s_header_blue") return new Vector4(38, 22, 38, 22);
             if (stem == "ui_9s_subrow") return new Vector4(18, 18, 18, 18);
             if (stem == "ui_9s_task_card") return new Vector4(22, 24, 22, 22);
             if (stem == "ui_9s_sec_gold" || stem == "ui_9s_sec_lavender") return new Vector4(18, 18, 18, 18);
-            if (stem == "ui_9s_tray_stone") return new Vector4(8, 8, 8, 12);
-            if (stem == "ui_9s_metal_bar") return new Vector4(8, 12, 8, 12);
-            if (stem == "ui_9s_dark_pill") return new Vector4(26, 20, 26, 20);
-            if (stem == "ui_9s_guide_blue") return new Vector4(26, 26, 26, 26);
-            if (stem == "ui_9s_merch_card") return new Vector4(24, 54, 24, 24);
-            if (stem.StartsWith("ui_9s_tab_")) return new Vector4(24, 26, 24, 28);
-            if (stem.StartsWith("ui_9s_btn_")) return new Vector4(28, 30, 28, 34);
+            if (stem == "ui_9s_tray_stone") return new Vector4(36, 36, 36, 36);
+            if (stem == "ui_9s_metal_bar") return new Vector4(26, 10, 26, 10);
+            if (stem == "ui_9s_dark_pill") return new Vector4(28, 16, 28, 16);
+            if (stem == "ui_9s_guide_blue") return new Vector4(28, 24, 28, 24);
+            if (stem == "ui_9s_merch_card") return new Vector4(28, 66, 28, 28);
+            if (stem.StartsWith("ui_9s_tab_")) return new Vector4(26, 18, 26, 18);
+            if (stem.StartsWith("ui_9s_btn_")) return new Vector4(36, 18, 24, 20);
             return new Vector4(20, 20, 20, 20);
         }
 
