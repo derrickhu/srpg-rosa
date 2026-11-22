@@ -1,6 +1,6 @@
 # 无尽纹章（Wujin Wenzhang）— 团结引擎 2D 奇幻战棋版
 
-基于 **团结引擎（Tuanjie `2022.3.62t16`）** 重构的《无尽纹章》微信小游戏项目（`wx66bc130bc0543621` / CloudBase `rosa-env-d7grf78r5dbd37323`）。
+基于 **团结引擎 `1.11.1`（Tuanjie `2022.3.62t18`）** 重构的《无尽纹章》微信小游戏项目（`wx66bc130bc0543621` / CloudBase `rosa-env-d7grf78r5dbd37323`）。
 
 > 原 PixiJS 版本已完整保留在本地分支 `legacy-pixi`；`main` 分支为全新团结引擎正统 2D 战棋主工程。
 
@@ -43,9 +43,9 @@
   ```bash
   /opt/homebrew/bin/uv run --with fonttools python3 tools/build_font.py
   ```
-- **命令行运行 EditMode 自动化测试套件**
+- **命令行运行 EditMode 自动化测试套件（Tuanjie `1.11.1`）**
   ```bash
-  /Applications/Tuanjie/Hub/Editor/2022.3.62t16/Tuanjie.app/Contents/MacOS/Tuanjie \
+  /Applications/Tuanjie/Hub/Editor/2022.3.62t18/Tuanjie.app/Contents/MacOS/Tuanjie \
     -batchmode -nographics \
     -projectPath /Users/rosa/rosa_games/srpg-rosa \
     -runTests -testPlatform EditMode \

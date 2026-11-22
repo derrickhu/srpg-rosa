@@ -42,6 +42,16 @@ namespace Wujin.Tests
 
             Assert.IsNotNull(Resources.Load<Sprite>("Art/loading"), "缺少启动页 Art/loading");
             Assert.IsNotNull(Resources.Load<Sprite>("Art/logo"), "缺少标题 Art/logo");
+
+            string[] uiKeys =
+            {
+                "ui_camp_hub_bg", "ui_stage_forge", "ui_stage_sanctuary", "ui_stage_radial", "ui_stage_shop_banner",
+                "ui_victory_header", "ui_defeat_header", "ui_plaque_winged", "ui_crest_wings", "ui_crest_banner", "ui_crest_chest",
+                "ui_9s_parchment", "ui_9s_modal_shell", "ui_9s_header_blue", "ui_9s_merch_card", "ui_9s_btn_yellow", "ui_9s_btn_green",
+                "ui_slot_r1", "ui_slot_r3", "ui_slot_r5", "ui_nav_battle", "ui_nav_recruit", "ui_nav_heroes", "ui_nav_forge", "ui_nav_trials"
+            };
+            foreach (var uk in uiKeys)
+                Assert.IsNotNull(Resources.Load<Sprite>("Art/" + uk), "缺少贴图 Art/" + uk);
         }
 
         [Test]

@@ -129,5 +129,21 @@ namespace Wujin
             SrpgAudio.Play("sfx_soul_gain");
             onRewarded?.Invoke();
         }
+
+        public static void ShareWithFriend(string placement, Action onShared)
+        {
+#if WUJIN_WX_AD
+            try
+            {
+                WX.ShareAppMessage(new ShareAppMessageOption
+                {
+                    title = "《无尽纹章》正统棋盘战棋·开始出征！"
+                });
+            }
+            catch { }
+#endif
+            SrpgAudio.Play("sfx_soul_gain");
+            onShared?.Invoke();
+        }
     }
 }

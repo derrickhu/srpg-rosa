@@ -7,7 +7,7 @@ using WeChatWASM;
 
 namespace Wujin
 {
-    /// <summary>《无尽纹章》全局启动器与场景路由（空场景自动挂载，无需序列化依赖）。</summary>
+    /// <summary>《无尽纹章》全局启动器与场景路由（Tuanjie 1.11.1 · 空场景自动挂载，无需序列化依赖）。</summary>
     public sealed class GameApp : MonoBehaviour
     {
         public static GameApp Instance { get; private set; }
@@ -79,11 +79,15 @@ namespace Wujin
 #endif
         }
 
-        public void EnterHub()
+        public void EnterHub() => EnterHubAtTab(2, 0);
+
+        public void EnterHubAtTab(int tabIdx, int subIdx = 0)
         {
             if (_battleView != null) { Destroy(_battleView.gameObject); _battleView = null; }
             if (_hub != null) { Destroy(_hub.gameObject); _hub = null; }
             _hub = HubScreen.Open(UiKit.Root, EnterCampaignBattle, EnterTrialBattle);
+            if (tabIdx != 2 || subIdx != 0)
+                _hub.JumpToTab(tabIdx, subIdx);
         }
 
         public void EnterCampaignBattle()

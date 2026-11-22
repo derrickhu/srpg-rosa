@@ -5,46 +5,68 @@ using Wujin.Sim;
 
 namespace Wujin
 {
+    public enum BtnSkin
+    {
+        Yellow,
+        Green,
+        Blue,
+        Red,
+        Mint,
+        Purple,
+        Gray,
+        TabActive,
+        TabIdle
+    }
+
     /// <summary>
-    /// 《无尽纹章》mvpTheme 2.0 全局锁定色板与程序化高清圆角描边贴图库。
-    /// 严格继承美术风格圣经：冷蓝灰外壳 #465470 + 米白纸卡 #FCFCF6 + 近黑墨色描边 #1A1410 + 暖金主按钮 #EEC462。
+    /// 《无尽纹章》商业级暗描边 Q 版奇幻战棋色板与贴图缓存。
+    /// 对齐参考画风：暖羊皮纸卡片 #FAF3E3 + 天蓝弹窗头 #5B95D1 + 5层高光糖果立体按钮 + 6阶品质斜切槽位。
     /// </summary>
     public static class Theme
     {
-        // --- 战场色 ---
-        public static readonly Color MeadowBg = Hex("BCE048");
-        public static readonly Color GridLine = new Color(0.10f, 0.08f, 0.06f, 0.14f);
-        public static readonly Color DeployFill = new Color(0.45f, 0.92f, 0.48f, 0.34f);
-        public static readonly Color DeployBorder = new Color(0.16f, 0.62f, 0.22f, 0.85f);
-        public static readonly Color ThreatFill = new Color(0.92f, 0.28f, 0.24f, 0.30f);
+        // --- 战场与营地底色 ---
+        public static readonly Color MeadowBg = Hex("557536");
+        public static readonly Color CampGrass = Hex("4D6E33");
+        public static readonly Color GridLine = new Color(0.10f, 0.08f, 0.06f, 0.16f);
+        public static readonly Color DeployFill = new Color(0.42f, 0.90f, 0.48f, 0.34f);
+        public static readonly Color DeployBorder = new Color(0.16f, 0.65f, 0.24f, 0.88f);
+        public static readonly Color ThreatFill = new Color(0.94f, 0.28f, 0.24f, 0.32f);
 
-        // --- UI 外壳与纸张（锁死） ---
+        // --- UI 面板与羊皮纸层级 ---
         public static readonly Color Panel = Hex("465470");
-        public static readonly Color PanelDark = Hex("333F56");
-        public static readonly Color Paper = Hex("FCFCF6");
-        public static readonly Color PaperWarm = Hex("F4F1E3");
-        public static readonly Color Ink = Hex("1A1410");
+        public static readonly Color PanelDark = Hex("252B36");
+        public static readonly Color DockCharcoal = Hex("231E1B");
+        public static readonly Color StoneTray = Hex("B0A798");
+        public static readonly Color FooterBlue = Hex("3363A1");
+        public static readonly Color HeaderBlue = Hex("5B95D1");
+        public static readonly Color Paper = Hex("FAF3E3");
+        public static readonly Color PaperWarm = Hex("EFE7D6");
+        public static readonly Color Ink = Hex("1E1814");
 
         // --- 文本层级 ---
-        public static readonly Color TextDark = Hex("26221E");
-        public static readonly Color TextMuted = Hex("6E6A63");
-        public static readonly Color TextOnDark = Hex("FCFCF6");
+        public static readonly Color TextDark = Hex("3E332A");
+        public static readonly Color TextBrown = Hex("57493D");
+        public static readonly Color TextMuted = Hex("7C6E60");
+        public static readonly Color TextOnDark = Hex("FFFDF8");
         public static readonly Color WarnOnDark = Hex("FF9A7A");
 
-        // --- 按钮语义色 ---
-        public static readonly Color Primary = Hex("EEC462");
-        public static readonly Color Secondary = Hex("54708C");
-        public static readonly Color AdTeal = Hex("2F8A7A");
-        public static readonly Color Danger = Hex("D2543C");
-        public static readonly Color Success = Hex("47A447");
+        // --- 按钮与属性语义色 ---
+        public static readonly Color Primary = Hex("FFCA24");
+        public static readonly Color Secondary = Hex("40B2F5");
+        public static readonly Color AdTeal = Hex("2ACFA4");
+        public static readonly Color Danger = Hex("F0645B");
+        public static readonly Color Success = Hex("3DD456");
+        public static readonly Color StatGreen = Hex("34C749");
+        public static readonly Color StatCyan = Hex("24A8F0");
+        public static readonly Color PowerGold = Hex("FFB836");
 
-        // --- 货币与战斗语义色（锁死，严禁混用） ---
-        public static readonly Color Gold = Hex("EEC446");
-        public static readonly Color Soul = Hex("B43CE4");
-        public static readonly Color SoulLight = Hex("D8B0FF");
-        public static readonly Color Gem = Hex("38BDF8");
+        // --- 货币与战斗语义色 ---
+        public static readonly Color Gold = Hex("FFD23F");
+        public static readonly Color Soul = Hex("B448E8");
+        public static readonly Color SoulLight = Hex("E2BEFF");
+        public static readonly Color Gem = Hex("48C4FF");
         public static readonly Color HpGreen = Hex("4ADE80");
-        public static readonly Color HpRed = Hex("E05446");
+        public static readonly Color HpRed = Hex("EA5246");
         public static readonly Color ShieldCyan = Hex("67E8F9");
 
         public static Color ClassAccent(UnitClass c)
@@ -73,15 +95,19 @@ namespace Wujin
             }
         }
 
+        public static int HeroRarityTier(HeroRarity r)
+            => r == HeroRarity.Legend ? 5 : r == HeroRarity.Epic ? 4 : 3;
+
         public static Color RarityColorInt(int r)
         {
             switch (r)
             {
-                case 5: return Hex("DC2626");
-                case 4: return Hex("F59E0B");
+                case 6:
+                case 5: return Hex("E6423A");
+                case 4: return Hex("F0A818");
                 case 3: return Hex("9333EA");
                 case 2: return Hex("2563EB");
-                default: return Hex("16A34A");
+                default: return Hex("28A745");
             }
         }
 
@@ -96,7 +122,7 @@ namespace Wujin
                 case 4: return "传说";
                 case 3: return "史诗";
                 case 2: return "精良";
-                default: return "普通";
+                default: return "优秀";
             }
         }
 
@@ -116,21 +142,18 @@ namespace Wujin
         }
     }
 
-    /// <summary>美术贴图与程序化 9 宫格贴纸缓存。</summary>
+    /// <summary>美术贴图与 9 宫格商业皮肤缓存。</summary>
     public static class ArtCache
     {
         static readonly Dictionary<string, Sprite> _sprites = new Dictionary<string, Sprite>();
+        static readonly Dictionary<string, Sprite> _sliced = new Dictionary<string, Sprite>();
         static Sprite _white, _roundFill, _inkCard, _stickerBtn, _circle, _softShadow;
 
         public static Sprite White => _white ? _white : (_white = MakeSolid());
         public static Sprite Rounded => _roundFill ? _roundFill : (_roundFill = MakeNineSlice(64, 18, Color.white, Color.clear, 0, Color.clear, 0));
         public static Sprite Circle => _circle ? _circle : (_circle = MakeCircle(64, Color.white));
         public static Sprite SoftShadow => _softShadow ? _softShadow : (_softShadow = MakeOvalShadow(64));
-
-        /// <summary>带 #1A1410 粗黑墨边与圆角的白色内衬卡（可乘任意 Image.color）。</summary>
         public static Sprite InkCard => _inkCard ? _inkCard : (_inkCard = MakeNineSlice(72, 18, Color.white, Theme.Ink, 4, Color.clear, 0));
-
-        /// <summary>带 2px 米白外圈 + 4px 粗墨边 + 圆角的贴纸按钮底图（草地上绝不陷色）。</summary>
         public static Sprite StickerBox => _stickerBtn ? _stickerBtn : (_stickerBtn = MakeNineSlice(80, 20, Color.white, Theme.Ink, 4, Theme.Paper, 3));
 
         public static Sprite Get(string key)
@@ -146,6 +169,87 @@ namespace Wujin
             }
             _sprites[key] = sp;
             return sp;
+        }
+
+        public static Sprite GetSliced(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return Rounded;
+            if (_sliced.TryGetValue(key, out var sp) && sp != null) return sp;
+
+            Vector4 border = DefaultBorderFor(key);
+            var raw = Resources.Load<Sprite>("Art/" + key);
+            if (raw != null)
+            {
+                if (raw.border != Vector4.zero && Mathf.Abs(raw.pixelsPerUnit - 100f) < 1f)
+                {
+                    sp = raw;
+                }
+                else
+                {
+                    var tex = raw.texture;
+                    sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+                }
+            }
+            else
+            {
+                var tex = Resources.Load<Texture2D>("Art/" + key);
+                if (tex != null)
+                    sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+            }
+
+            if (sp == null) sp = Rounded;
+            _sliced[key] = sp;
+            return sp;
+        }
+
+        public static string SlotKeyForGearRarity(int gearRarity1To5)
+        {
+            switch (Mathf.Clamp(gearRarity1To5, 0, 5))
+            {
+                case 0: return "ui_slot_r1";
+                case 1: return "ui_slot_r2";
+                case 2: return "ui_slot_r3";
+                case 3: return "ui_slot_r4";
+                case 4: return "ui_slot_r5";
+                default: return "ui_slot_r6";
+            }
+        }
+
+        public static string SlotKeyForHeroRarity(HeroRarity r)
+            => r == HeroRarity.Legend ? "ui_slot_r5" : r == HeroRarity.Epic ? "ui_slot_r4" : "ui_slot_r3";
+
+        public static string BtnSkinKey(BtnSkin skin)
+        {
+            switch (skin)
+            {
+                case BtnSkin.Yellow: return "ui_9s_btn_yellow";
+                case BtnSkin.Green: return "ui_9s_btn_green";
+                case BtnSkin.Blue: return "ui_9s_btn_blue";
+                case BtnSkin.Red: return "ui_9s_btn_red";
+                case BtnSkin.Mint: return "ui_9s_btn_mint";
+                case BtnSkin.Purple: return "ui_9s_btn_purple";
+                case BtnSkin.TabActive: return "ui_9s_tab_active";
+                case BtnSkin.TabIdle: return "ui_9s_tab_idle";
+                default: return "ui_9s_btn_gray";
+            }
+        }
+
+        static Vector4 DefaultBorderFor(string stem)
+        {
+            if (stem == "ui_9s_parchment") return new Vector4(34, 38, 34, 34);
+            if (stem == "ui_9s_modal_shell") return new Vector4(30, 32, 30, 30);
+            if (stem == "ui_9s_header_blue") return new Vector4(28, 26, 28, 36);
+            if (stem == "ui_9s_subrow") return new Vector4(18, 18, 18, 18);
+            if (stem == "ui_9s_task_card") return new Vector4(22, 24, 22, 22);
+            if (stem == "ui_9s_sec_gold" || stem == "ui_9s_sec_lavender") return new Vector4(18, 18, 18, 18);
+            if (stem == "ui_9s_tray_stone") return new Vector4(8, 8, 8, 12);
+            if (stem == "ui_9s_metal_bar") return new Vector4(8, 12, 8, 12);
+            if (stem == "ui_9s_dark_pill") return new Vector4(26, 20, 26, 20);
+            if (stem == "ui_9s_guide_blue") return new Vector4(26, 26, 26, 26);
+            if (stem == "ui_9s_merch_card") return new Vector4(24, 54, 24, 24);
+            if (stem.StartsWith("ui_9s_tab_")) return new Vector4(24, 26, 24, 28);
+            if (stem.StartsWith("ui_9s_btn_")) return new Vector4(28, 30, 28, 34);
+            return new Vector4(20, 20, 20, 20);
         }
 
         static Sprite MakeSolid()
@@ -219,8 +323,8 @@ namespace Wujin
                     float nx = (x + 0.5f - size * 0.5f) / (size * 0.45f);
                     float ny = (y + 0.5f - size * 0.5f) / (size * 0.24f);
                     float d = nx * nx + ny * ny;
-                    float a = d >= 1f ? 0f : Mathf.Pow(1f - d, 1.4f) * 0.36f;
-                    t.SetPixel(x, y, new Color(0.10f, 0.08f, 0.06f, a));
+                    float a = d >= 1f ? 0f : Mathf.Pow(1f - d, 1.4f) * 0.38f;
+                    t.SetPixel(x, y, new Color(0.08f, 0.06f, 0.05f, a));
                 }
             t.Apply();
             return Sprite.Create(t, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
