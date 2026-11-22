@@ -22,8 +22,10 @@ import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LOCAL = path.join(ROOT, 'Build', 'wechat', 'webgl', 'StreamingAssets');
-const WEBGL = path.join(ROOT, 'Build', 'wechat', 'webgl');
+const WEBGL = fs.existsSync(path.join(ROOT, 'wechat-minigame', 'webgl'))
+  ? path.join(ROOT, 'wechat-minigame', 'webgl')
+  : path.join(ROOT, 'Build', 'wechat', 'webgl');
+const LOCAL = path.join(WEBGL, 'StreamingAssets');
 const BUCKET = '726f-rosa-env-d7grf78r5dbd37323-1414200063';
 const BASE_URL = `https://${BUCKET}.tcb.qcloud.la`;
 const PREFIX = 'wujin_wenzhang/StreamingAssets';
@@ -44,9 +46,14 @@ function readEnvFile(file) {
 }
 
 function loadSecret() {
-  const own = path.join(ROOT, 'tools', '.cdn_secret');
-  const shared = path.join(ROOT, '..', 'xiaochu2', 'scripts', '.cdn_secret');
-  const file = fs.existsSync(own) ? own : shared;
+  const candidates = [
+    path.join(ROOT, 'tools', '.cdn_secret'),
+    path.join(ROOT, '..', 'code_2', 'tools', '.cdn_secret'),
+    path.join(ROOT, '..', 'code_1', 'tools', '.cdn_secret'),
+    path.join(ROOT, '..', 'xiaochu2', 'scripts', '.cdn_secret'),
+    path.join(ROOT, '..', 'game2D_huahua', 'scripts', '.cdn_secret'),
+  ];
+  const file = candidates.find((p) => fs.existsSync(p)) || candidates[0];
   const env = { ...readEnvFile(file), ...process.env };
   return { id: env.TENCENTCLOUD_SECRET_ID || '', key: env.TENCENTCLOUD_SECRET_KEY || '', region: env.TENCENTCLOUD_REGION || '', file };
 }
@@ -183,25 +190,35 @@ async function dataManifest() {
 }
 
 async function main() {
-  if (!fs.existsSync(LOCAL)) throw new Error(`没有 ${LOCAL}，先导出微信小游戏`);
-  const local = scan();
-  const total = Object.values(local).reduce((a, f) => a + f.size, 0);
-  console.log(`图包曲子 ${Object.keys(local).length} 个文件，共 ${mb(total)}  →  ${BASE_URL}/${PREFIX}/`);
-  const remote = FORCE ? null : await remoteManifest();
-  const old = remote?.files || {};
-  console.log(remote ? `云端清单 v${remote.version}，${Object.keys(old).length} 个文件` : '云端没有图包清单，全量上传');
+  let local = {};
+  let up = [];
+  let del = [];
+  let remote = null;
+  let old = {};
 
-  const up = Object.keys(local).filter((rp) => FORCE || old[rp]?.hash !== local[rp].hash).sort();
-  const del = PRUNE ? Object.keys(old).filter((rp) => !local[rp]).sort() : [];
-  const upBytes = up.reduce((a, rp) => a + local[rp].size, 0);
-  console.log(`图包要上传 ${up.length} 个（${mb(upBytes)}），删除 ${del.length} 个，跳过 ${Object.keys(local).length - up.length} 个`);
-  for (const rp of up) console.log(`  + ${rp} (${mb(local[rp].size)})`);
-  for (const rp of del) console.log(`  - ${rp}`);
+  if (fs.existsSync(LOCAL)) {
+    local = scan();
+    const total = Object.values(local).reduce((a, f) => a + f.size, 0);
+    console.log(`图包曲子 ${Object.keys(local).length} 个文件，共 ${mb(total)}  →  ${BASE_URL}/${PREFIX}/`);
+    remote = FORCE ? null : await remoteManifest();
+    old = remote?.files || {};
+    console.log(remote ? `云端清单 v${remote.version}，${Object.keys(old).length} 个文件` : '云端没有图包清单，全量上传');
+
+    up = Object.keys(local).filter((rp) => FORCE || old[rp]?.hash !== local[rp].hash).sort();
+    del = PRUNE ? Object.keys(old).filter((rp) => !local[rp]).sort() : [];
+    const upBytes = up.reduce((a, rp) => a + local[rp].size, 0);
+    console.log(`图包要上传 ${up.length} 个（${mb(upBytes)}），删除 ${del.length} 个，跳过 ${Object.keys(local).length - up.length} 个`);
+    for (const rp of up) console.log(`  + ${rp} (${mb(local[rp].size)})`);
+    for (const rp of del) console.log(`  - ${rp}`);
+  } else {
+    console.log('未生成独立 StreamingAssets 目录，资源已合入首包 data package，跳过 StreamingAssets 清单。');
+  }
 
   const packs = scanDataPacks();
   if (packs.length === 0) throw new Error(`没有 ${WEBGL}/*.webgl.data.unityweb.bin.txt，先导出微信小游戏`);
   const packRemote = FORCE ? null : await dataManifest();
   const packOld = packRemote?.files || {};
+  if (packRemote) console.log(`云端首包清单 datapack-manifest v${packRemote.version}，已记录 ${Object.keys(packOld).length} 个首包`);
   const packUp = packs.filter((f) => FORCE || packOld[f.name]?.hash !== f.hash);
   console.log(`首包 ${packs.length} 个，要上传 ${packUp.length} 个 → ${BASE_URL}/${DATA_PREFIX}/`);
   for (const f of packs) console.log(`  ${packUp.includes(f) ? '+' : '='} ${f.name} (${mb(f.size)})`);

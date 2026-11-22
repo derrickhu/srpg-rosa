@@ -13,14 +13,14 @@ MonoBehaviour:
   m_Name: MiniGameConfig
   m_EditorClassIdentifier: 
   ProjectConf:
-    projectName: biehuang
-    Appid: wxde332003e4d0ef23
-    CDN: https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la/biehuang
+    projectName: "\u65E0\u5C3D\u7EB9\u7AE0"
+    Appid: wx66bc130bc0543621
+    CDN: https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la/wujin_wenzhang
     assetLoadType: 0
     compressDataPackage: 0
     VideoUrl: 
     relativeDST: wechat-minigame
-    DST: /Users/rosa/rosa_games/code_2/wechat-minigame
+    DST: /Users/rosa/rosa_games/srpg-rosa/wechat-minigame
     StreamCDN: 
     bundleHashLength: 32
     bundlePathIdentifier: StreamingAssets;

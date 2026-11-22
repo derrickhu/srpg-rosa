@@ -1,7 +1,10 @@
+#if (UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || TUANJIE_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN) && !UNITY_EDITOR
+#define WUJIN_WX_RUNTIME
+#endif
 using System.Collections;
 using UnityEngine;
 using Wujin.Sim;
-#if UNITY_WEIXINMINIGAME && !UNITY_EDITOR
+#if WUJIN_WX_RUNTIME
 using WeChatWASM;
 #endif
 
@@ -74,7 +77,7 @@ namespace Wujin
 
             EnterHub();
             loading.Close();
-#if UNITY_WEIXINMINIGAME && !UNITY_EDITOR
+#if WUJIN_WX_RUNTIME
             try { WX.HideLoadingPage(); } catch { }
 #endif
         }

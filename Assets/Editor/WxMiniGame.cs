@@ -42,7 +42,7 @@ namespace Wujin.EditorTools
             var config = AssetDatabase.LoadAssetAtPath<ScriptableObject>(ConfigPath);
             if (config == null) throw new Exception("缺少 " + ConfigPath);
             var so = new SerializedObject(config);
-            Set(so, "ProjectConf.projectName", CloudConfig.GameKey);
+            Set(so, "ProjectConf.projectName", CloudConfig.GameName);
             Set(so, "ProjectConf.Appid", CloudConfig.AppId);
             Set(so, "ProjectConf.CDN", CloudConfig.AssetCdn);
             Set(so, "ProjectConf.relativeDST", "wechat-minigame");

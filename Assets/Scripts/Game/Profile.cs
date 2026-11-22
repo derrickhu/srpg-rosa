@@ -2,6 +2,7 @@
 #define WUJIN_WX_AD
 #endif
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using Wujin.Sim;
 #if WUJIN_WX_AD
@@ -101,29 +102,81 @@ namespace Wujin
             WriteLocal();
         }
 
-        /// <summary>播放微信激励视频广告；未配置广告位或在编辑器演示环境下平滑回退并触发奖励回调。</summary>
+#if WUJIN_WX_AD
+        static readonly Dictionary<string, WXRewardedVideoAd> _rewardedAds = new Dictionary<string, WXRewardedVideoAd>();
+        static bool _adShowing;
+#endif
+
+        /// <summary>按场景播放对应原版广告位的微信激励视频（multiton 多实例模式，对齐原版 AdManager.ts）。</summary>
         public static void WatchRewardedAd(string placement, Action onRewarded)
         {
 #if WUJIN_WX_AD
-            if (!string.IsNullOrEmpty(CloudConfig.RewardedAdUnitId))
+            string unitId = CloudConfig.GetRewardedAdUnitId(placement);
+            if (!string.IsNullOrEmpty(unitId))
             {
+                if (_adShowing) return;
                 try
                 {
-                    var ad = WX.CreateRewardedVideoAd(new WXCreateRewardedVideoAdParam { adUnitId = CloudConfig.RewardedAdUnitId });
-                    ad.OnClose(res =>
+                    if (!_rewardedAds.TryGetValue(unitId, out var ad) || ad == null)
                     {
-                        if (res != null && res.isEnded) onRewarded?.Invoke();
-                        else UiKit.Toast("需完整观看视频方可领取奖励");
-                    });
-                    ad.OnError(_ =>
+                        ad = WX.CreateRewardedVideoAd(new WXCreateRewardedVideoAdParam
+                        {
+                            adUnitId = unitId,
+                            multiton = true
+                        });
+                        _rewardedAds[unitId] = ad;
+                    }
+
+                    _adShowing = true;
+                    Action<WXRewardedVideoAdOnCloseResponse> onClose = null;
+                    Action<WXADErrorResponse> onErr = null;
+
+                    onClose = res =>
                     {
-                        UiKit.Toast("广告暂未就绪，已为您直接发放福利！");
-                        onRewarded?.Invoke();
+                        _adShowing = false;
+                        ad.OffClose(onClose);
+                        ad.OffError(onErr);
+                        if (res != null && res.isEnded)
+                        {
+                            SrpgAudio.Play("sfx_soul_gain");
+                            onRewarded?.Invoke();
+                        }
+                        else
+                        {
+                            UiKit.Toast("需完整观看视频方可领取奖励");
+                        }
+                    };
+
+                    onErr = err =>
+                    {
+                        Debug.LogWarning($"[Ad] rewarded error ({unitId}): {err?.errMsg}");
+                    };
+
+                    ad.OnClose(onClose);
+                    ad.OnError(onErr);
+                    ad.Show(null, _ =>
+                    {
+                        ad.Load(_2 => ad.Show(null, _3 =>
+                        {
+                            _adShowing = false;
+                            ad.OffClose(onClose);
+                            ad.OffError(onErr);
+                            UiKit.Toast("广告暂未就绪，请稍后再试");
+                        }), _2 =>
+                        {
+                            _adShowing = false;
+                            ad.OffClose(onClose);
+                            ad.OffError(onErr);
+                            UiKit.Toast("广告拉取失败，请检查网络后重试");
+                        });
                     });
-                    ad.Show();
                     return;
                 }
-                catch { }
+                catch (Exception e)
+                {
+                    _adShowing = false;
+                    Debug.LogWarning("[Ad] CreateRewardedVideoAd exception: " + e.Message);
+                }
             }
 #endif
             SrpgAudio.Play("sfx_soul_gain");
