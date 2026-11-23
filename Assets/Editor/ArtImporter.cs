@@ -7,7 +7,7 @@ namespace Wujin.EditorTools
     /// <summary>Resources/Art 与 Resources/Audio 自动导入设置（Tuanjie 1.11.1 · 微信小游戏 ASTC 4x4 无损锐利画质 + 9宫格自动切边）。</summary>
     public sealed class ArtImporter : AssetPostprocessor
     {
-        public override uint GetVersion() => 15;
+        public override uint GetVersion() => 16;
 
         void OnPreprocessAudio()
         {
@@ -83,6 +83,8 @@ namespace Wujin.EditorTools
             if (stem == "ui_9s_dark_pill") return new Vector4(28, 16, 28, 16);
             if (stem == "ui_9s_guide_blue") return new Vector4(28, 24, 28, 24);
             if (stem == "ui_9s_merch_card") return new Vector4(28, 66, 28, 28);
+            if (stem == "ui_9s_board_frame") return new Vector4(44, 44, 44, 44);
+            if (stem.StartsWith("ui_tile_")) return new Vector4(16, 16, 16, 16);
             if (stem.StartsWith("ui_9s_tab_")) return new Vector4(26, 18, 26, 18);
             if (stem.StartsWith("ui_9s_btn_")) return new Vector4(36, 18, 24, 20);
             return Vector4.zero;

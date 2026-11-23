@@ -1,23 +1,40 @@
+#if (UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || TUANJIE_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN) && !UNITY_EDITOR
+#define WUJIN_WX_RUNTIME
+#endif
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+#if WUJIN_WX_RUNTIME
+using WeChatWASM;
+#endif
 
 namespace Wujin
 {
     /// <summary>
-    /// 《无尽纹章》商业级 UGUI 组件库：
-    /// 封装羊皮纸镶边大卡、天蓝高光弹窗、双翼绯红铭牌、5层糖果立体按钮、6阶品质斜切槽位、四维圆章属性行与全遮罩插画舞台。
+    /// 《无尽纹章》全机型自适应 UGUI 组件库：
+    /// 1. 竖屏锁定宽度等比缩放（MatchWidth = 0），彻底根除窄长全面屏（19.5:9 / 20:9）左右裁切超出问题；
+    /// 2. 原生接入微信小游戏 WindowInfo + MenuButton 胶囊矩形，自动避让刘海/灵动岛与右上角胶囊按钮；
+    /// 3. 全面放大字号、间距与暗角景深遮罩，让【远景场景 · 中景角色棋盘 · 前景羊皮纸UI】三层分明。
     /// </summary>
     public static class UiKit
     {
         public const float DesignW = 750f;
         public const float DesignH = 1334f;
 
+        /// <summary>安全左右内边距（所有靠边 UI 控制在 [-351, +351] 内，绝不贴边裁切）。</summary>
+        public const float SafeMarginX = 24f;
+        public const float SafeContentW = DesignW - SafeMarginX * 2f; // 702f
+
         public static Canvas Canvas { get; private set; }
+        public static CanvasScaler Scaler { get; private set; }
         public static RectTransform Root { get; private set; }
         public static RectTransform ModalRoot { get; private set; }
         public static RectTransform ToastRoot { get; private set; }
+        public static Vector2Int? OverrideViewport;
+
+        static int ViewW => OverrideViewport.HasValue ? OverrideViewport.Value.x : Screen.width;
+        static int ViewH => OverrideViewport.HasValue ? OverrideViewport.Value.y : Screen.height;
 
         public static void Init(Transform parent)
         {
@@ -35,11 +52,12 @@ namespace Wujin
             Canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             Canvas.sortingOrder = 10;
 
-            var scaler = cgo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(DesignW, DesignH);
-            scaler.matchWidthOrHeight = 0.5f;
+            Scaler = cgo.AddComponent<CanvasScaler>();
+            Scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            Scaler.referenceResolution = new Vector2(DesignW, DesignH);
+            Scaler.matchWidthOrHeight = CalcMatchFactor();
             cgo.AddComponent<GraphicRaycaster>();
+            cgo.AddComponent<CanvasAspectWatcher>();
 
             Root = MakeRect(cgo.transform, "Root");
             Stretch(Root);
@@ -49,22 +67,109 @@ namespace Wujin
 
             ToastRoot = MakeRect(cgo.transform, "Toasts");
             Stretch(ToastRoot);
+
+            Canvas.ForceUpdateCanvases();
         }
 
+        internal static float CalcMatchFactor()
+        {
+            if (ViewW <= 0 || ViewH <= 0) return 0f;
+            float aspect = ViewW / (float)ViewH;
+            // 所有手机竖屏（含 9:16、18:9、19.5:9、21:9）一律 100% 锁定 750 宽度，绝不裁切左右边缘；
+            // 仅在平板或宽窗口（aspect > 0.64）时按高度匹配防止纵向溢出。
+            return aspect > 0.64f ? 1f : 0f;
+        }
+
+        public static float CanvasWidth
+        {
+            get
+            {
+                if (ViewW <= 0 || ViewH <= 0) return DesignW;
+                float aspect = ViewW / (float)ViewH;
+                return aspect > 0.64f ? DesignH * aspect : DesignW;
+            }
+        }
+
+        public static float CanvasHeight
+        {
+            get
+            {
+                if (ViewW <= 0 || ViewH <= 0) return DesignH;
+                float aspect = ViewW / (float)ViewH;
+                return aspect > 0.64f ? DesignH : (DesignW / Mathf.Max(0.35f, aspect));
+            }
+        }
+
+        /// <summary>顶部安全净空（自动避开手机刘海/灵动岛以及微信小游戏右上角胶囊按钮）。</summary>
         public static float SafeTopPad()
         {
+#if WUJIN_WX_RUNTIME
+            try
+            {
+                var win = WX.GetWindowInfo();
+                var menu = WX.GetMenuButtonBoundingClientRect();
+                float winW = win != null && win.windowWidth > 0 ? (float)win.windowWidth : 390f;
+                float k = CanvasWidth / Mathf.Max(1f, winW);
+
+                float safeTop = 0f;
+                if (win != null)
+                {
+                    if (win.safeArea != null && win.safeArea.top > 0)
+                        safeTop = (float)win.safeArea.top * k + 8f;
+                    else if (win.statusBarHeight > 0)
+                        safeTop = (float)win.statusBarHeight * k + 12f;
+                }
+
+                float menuBot = (menu != null && menu.bottom > 0) ? ((float)menu.bottom * k + 10f) : 0f;
+                float pad = Mathf.Max(safeTop, menuBot);
+                if (pad > 12f)
+                    return Mathf.Clamp(pad, 72f, 188f);
+            }
+            catch { }
+#endif
+            float ch = CanvasHeight;
             var sa = Screen.safeArea;
-            if (Screen.height <= 0) return 14f;
-            float ratio = (Screen.height - sa.yMax) / Screen.height;
-            return Mathf.Clamp(ratio * DesignH, 10f, 72f);
+            if (!OverrideViewport.HasValue && Screen.height > 0 && sa.yMax < Screen.height - 2f)
+            {
+                float ratio = (Screen.height - sa.yMax) / Screen.height;
+                return Mathf.Clamp(ratio * ch + 18f, 24f, 184f);
+            }
+
+            // 在编辑器或模拟器下遇到全面屏比例（>= 18.5:9）时，自动预留真实刘海+胶囊安全高度
+            if (ViewW > 0 && ViewH / (float)ViewW >= 1.90f)
+                return 152f;
+
+            return 22f;
         }
 
+        /// <summary>底部安全净空（自动避开全面屏底部小黑条 Home Indicator）。</summary>
         public static float SafeBottomPad()
         {
+#if WUJIN_WX_RUNTIME
+            try
+            {
+                var win = WX.GetWindowInfo();
+                if (win != null && win.windowWidth > 0 && win.safeArea != null && win.safeArea.bottom > 0)
+                {
+                    float k = CanvasWidth / (float)win.windowWidth;
+                    float inset = Mathf.Max(0f, (float)(win.windowHeight - win.safeArea.bottom)) * k;
+                    return Mathf.Clamp(inset, 12f, 68f);
+                }
+            }
+            catch { }
+#endif
+            float ch = CanvasHeight;
             var sa = Screen.safeArea;
-            if (Screen.height <= 0) return 8f;
-            float ratio = sa.yMin / Screen.height;
-            return Mathf.Clamp(ratio * DesignH, 6f, 40f);
+            if (!OverrideViewport.HasValue && Screen.height > 0 && sa.yMin > 2f)
+            {
+                float ratio = sa.yMin / Screen.height;
+                return Mathf.Clamp(ratio * ch, 12f, 64f);
+            }
+
+            if (ViewW > 0 && ViewH / (float)ViewW >= 1.90f)
+                return 44f;
+
+            return 10f;
         }
 
         public static RectTransform MakeRect(Transform parent, string name = "rect")
@@ -136,7 +241,6 @@ namespace Wujin
         public static RectTransform TaskCard(Transform parent, Vector2 size, Vector2 pos, string name = "TaskCard")
             => SlicedBox(parent, "ui_9s_task_card", size, pos, Color.white, name).rectTransform;
 
-        /// <summary>向后兼容旧 InkCard 调用，同时自动映射至新版精致 9 宫格。</summary>
         public static RectTransform InkCard(Transform parent, Vector2 size, Vector2 pos, Color fillColor, string name = "card")
         {
             if (ColorDist(fillColor, Theme.Paper) < 0.08f)
@@ -152,12 +256,17 @@ namespace Wujin
         static float ColorDist(Color a, Color b)
             => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b);
 
-        /// <summary>全屏等比铺满（Cover，绝不留黑边/绿边）的背景图。</summary>
-        public static Image CoverBg(Transform parent, string artKey, Color fallbackColor)
+        /// <summary>
+        /// 全屏等比铺满背景图（动态适配任意长屏高度，并自带四周暗角与顶底景深压暗层，彻底分离背景与角色/UI！）。
+        /// </summary>
+        public static Image CoverBg(Transform parent, string artKey, Color fallbackColor, float edgeVignetteAlpha = 0.62f, float topShadeAlpha = 0.56f)
         {
             var holder = MakeRect(parent, "CoverBg");
             Stretch(holder);
             holder.gameObject.AddComponent<RectMask2D>();
+
+            float targetW = CanvasWidth + 40f;
+            float targetH = Mathf.Max(CanvasHeight + 80f, 1760f);
 
             var artRt = MakeRect(holder, "Art");
             artRt.anchorMin = artRt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -168,19 +277,37 @@ namespace Wujin
             {
                 img.sprite = sp;
                 float sw = sp.rect.width, sh = sp.rect.height;
-                float scale = Mathf.Max((DesignW + 90f) / sw, (DesignH + 260f) / sh);
+                float scale = Mathf.Max(targetW / sw, targetH / sh);
                 artRt.sizeDelta = new Vector2(sw * scale, sh * scale);
             }
             else
             {
                 img.sprite = ArtCache.White;
                 img.color = fallbackColor;
-                artRt.sizeDelta = new Vector2(DesignW + 100f, DesignH + 300f);
+                artRt.sizeDelta = new Vector2(targetW, targetH);
             }
+
+            if (edgeVignetteAlpha > 0.01f)
+            {
+                var vig = RawBox(holder, Vector2.zero, Vector2.zero, new Color(1f, 1f, 1f, edgeVignetteAlpha), ArtCache.Vignette, "DepthVignette");
+                vig.type = Image.Type.Simple;
+                Stretch(vig.rectTransform);
+            }
+
+            if (topShadeAlpha > 0.01f)
+            {
+                var topShade = RawBox(holder, new Vector2(0f, 310f), Vector2.zero, new Color(0.05f, 0.08f, 0.06f, topShadeAlpha), ArtCache.TopGradient, "TopHudShade");
+                topShade.type = Image.Type.Simple;
+                topShade.rectTransform.anchorMin = new Vector2(0f, 1f);
+                topShade.rectTransform.anchorMax = new Vector2(1f, 1f);
+                topShade.rectTransform.pivot = new Vector2(0.5f, 1f);
+                topShade.rectTransform.anchoredPosition = Vector2.zero;
+            }
+
             return img;
         }
 
-        /// <summary>固定尺寸视窗内等比裁切铺满（Cover-Fit，彻底杜绝参考图1中的左右空白边！）。</summary>
+        /// <summary>固定尺寸视窗内等比裁切铺满（Cover-Fit）。</summary>
         public static RectTransform CoverFrame(Transform parent, string artKey, Vector2 size, Vector2 pos, Color fallbackColor, bool withDarkBorder = false, string name = "StageFrame")
         {
             RectTransform outer = MakeRect(parent, name);
@@ -206,7 +333,7 @@ namespace Wujin
             {
                 img.sprite = sp;
                 float sw = sp.rect.width, sh = sp.rect.height;
-                float scale = Mathf.Max((innerSz.x + 6f) / sw, (innerSz.y + 6f) / sh);
+                float scale = Mathf.Max((innerSz.x + 8f) / sw, (innerSz.y + 8f) / sh);
                 artRt.sizeDelta = new Vector2(sw * scale, sh * scale);
             }
             else
@@ -231,7 +358,7 @@ namespace Wujin
             return img;
         }
 
-        /// <summary>高清描边投影字：当 outline=true 时叠加双层描边与微立体下投影，复刻参考图2–11粗黑描边字感。</summary>
+        /// <summary>高清描边投影字：全面优化字重与墨边厚度，手机小屏清晰锐利。</summary>
         public static Text Label(
             Transform parent, string text, int fontSize, Color color,
             Vector2 pos, Vector2 size, TextAnchor align = TextAnchor.MiddleCenter,
@@ -254,65 +381,65 @@ namespace Wujin
             {
                 var ol = rt.gameObject.AddComponent<Outline>();
                 ol.effectColor = Theme.Ink;
-                float d = fontSize >= 34 ? 2.6f : (fontSize >= 22 ? 2.1f : 1.7f);
+                float d = fontSize >= 32 ? 2.8f : (fontSize >= 22 ? 2.2f : 1.8f);
                 ol.effectDistance = new Vector2(d, -d);
 
                 var sh = rt.gameObject.AddComponent<Shadow>();
-                sh.effectColor = new Color(0.08f, 0.06f, 0.05f, 0.85f);
+                sh.effectColor = new Color(0.06f, 0.05f, 0.04f, 0.88f);
                 sh.effectDistance = new Vector2(0f, -d * 1.35f);
             }
             return t;
         }
 
-        /// <summary>双翼绯红大铭牌（参考图7/9 顶部「锻造台」「翅膀」）。</summary>
-        public static RectTransform WingedPlaque(Transform parent, string title, Vector2 pos, Vector2? size = null, int fontSize = 27)
+        /// <summary>双翼绯红大铭牌。</summary>
+        public static RectTransform WingedPlaque(Transform parent, string title, Vector2 pos, Vector2? size = null, int fontSize = 29)
         {
-            Vector2 sz = size ?? new Vector2(360f, 88f);
+            Vector2 sz = size ?? new Vector2(400f, 92f);
             var img = Icon(parent, "ui_plaque_winged", sz, pos);
             img.preserveAspect = false;
-            Label(img.transform, title, fontSize, Color.white, new Vector2(0f, 3f), new Vector2(sz.x - 110f, sz.y - 12f), TextAnchor.MiddleCenter, true, true);
+            Label(img.transform, title, fontSize, Color.white, new Vector2(0f, 3f), new Vector2(sz.x - 104f, sz.y - 10f), TextAnchor.MiddleCenter, true, true);
             return img.rectTransform;
         }
 
-        /// <summary>金色/淡紫分组横幅条（参考图3/9/10/11「◆ 基础属性 ◆」「◆ 特殊属性 ◆」）。</summary>
-        public static RectTransform SectionBanner(Transform parent, string title, Vector2 size, Vector2 pos, bool lavender = false, int fontSize = 20)
+        /// <summary>金色/淡紫分组横幅条。</summary>
+        public static RectTransform SectionBanner(Transform parent, string title, Vector2 size, Vector2 pos, bool lavender = false, int fontSize = 22)
         {
             var box = SlicedBox(parent, lavender ? "ui_9s_sec_lavender" : "ui_9s_sec_gold", size, pos, Color.white, "Sec_" + title);
-            Color tc = lavender ? Theme.Hex("694B96") : Theme.Hex("856E38");
-            Label(box.transform, $"◆   {title}   ◆", fontSize, tc, Vector2.zero, size - new Vector2(16f, 4f), TextAnchor.MiddleCenter, true, false);
+            Color tc = lavender ? Theme.Hex("5E3F8C") : Theme.Hex("78602B");
+            Label(box.transform, $"◆  {title}  ◆", fontSize, tc, Vector2.zero, size - new Vector2(16f, 4f), TextAnchor.MiddleCenter, true, false);
             return box.rectTransform;
         }
 
-        /// <summary>四维圆章属性条（参考图2/3/10/11：左圆章 + 属性名 + 右侧粗描边数值 + 可选绿色上升箭头）。</summary>
+        /// <summary>四维圆章属性条（大字号高可读版）。</summary>
         public static RectTransform StatRow(
             Transform parent, string statIconKey, string statName, string valText,
             Vector2 size, Vector2 pos, Color? valColor = null, bool showUpArrow = false)
         {
             var row = SubRowBox(parent, size, pos, "Stat_" + statName);
-            float leftX = -size.x * 0.5f + 26f;
+            float leftX = -size.x * 0.5f + 28f;
             if (!string.IsNullOrEmpty(statIconKey))
             {
-                Icon(row, statIconKey, new Vector2(34f, 34f), new Vector2(leftX, 0f));
-                Label(row, statName, 19, Theme.TextBrown, new Vector2(leftX + 26f, 0f), new Vector2(120f, size.y), TextAnchor.MiddleLeft, true, false)
+                Icon(row, statIconKey, new Vector2(38f, 38f), new Vector2(leftX, 0f));
+                Label(row, statName, 21, Theme.TextBrown, new Vector2(leftX + 28f, 0f), new Vector2(146f, size.y), TextAnchor.MiddleLeft, true, false)
                     .rectTransform.pivot = new Vector2(0f, 0.5f);
             }
             else
             {
-                Label(row, statName, 19, Theme.TextBrown, new Vector2(-size.x * 0.5f + 16f, 0f), new Vector2(150f, size.y), TextAnchor.MiddleLeft, true, false)
+                Label(row, statName, 21, Theme.TextBrown, new Vector2(-size.x * 0.5f + 18f, 0f), new Vector2(160f, size.y), TextAnchor.MiddleLeft, true, false)
                     .rectTransform.pivot = new Vector2(0f, 0.5f);
             }
 
-            float rightPad = showUpArrow ? 42f : 16f;
-            int valFs = valText != null && valText.Length >= 7 ? 19 : 22;
+            float rightPad = showUpArrow ? 46f : 18f;
+            int valFs = valText != null && valText.Length >= 8 ? 21 : 24;
             var valLbl = Label(row, valText, valFs, valColor ?? Color.white, new Vector2(size.x * 0.5f - rightPad, 0f), new Vector2(Mathf.Max(160f, size.x - 168f), size.y), TextAnchor.MiddleRight, true, true);
             valLbl.rectTransform.pivot = new Vector2(1f, 0.5f);
 
             if (showUpArrow)
-                Icon(row, "ui_arrow_up", new Vector2(26f, 26f), new Vector2(size.x * 0.5f - 22f, 0f));
+                Icon(row, "ui_arrow_up", new Vector2(28f, 28f), new Vector2(size.x * 0.5f - 22f, 0f));
             return row;
         }
 
-        /// <summary>6阶品质斜切高光槽位框（参考图2/5/8/11 底部装备格、掉落格、英雄格）。</summary>
+        /// <summary>6阶品质斜切高光槽位框（放大角标与数值字号）。</summary>
         public static RectTransform RaritySlot(
             Transform parent, int rarity1To6, string iconKey, Vector2 size, Vector2 pos,
             string bottomRightText = null, string topLeftBadge = null, Action onClick = null,
@@ -331,30 +458,32 @@ namespace Wujin
 
             if (!string.IsNullOrEmpty(iconKey))
             {
-                Icon(rt, iconKey, size * 0.74f, new Vector2(0f, 3f), grayOut ? new Color(0.32f, 0.35f, 0.40f, 0.9f) : Color.white);
+                Icon(rt, iconKey, size * 0.74f, new Vector2(0f, 4f), grayOut ? new Color(0.32f, 0.35f, 0.40f, 0.9f) : Color.white);
             }
 
             if (!string.IsNullOrEmpty(topLeftBadge))
             {
-                var tag = SlicedBox(rt, "ui_9s_dark_pill", new Vector2(Mathf.Min(size.x * 0.58f, 66f), 22f), new Vector2(-size.x * 0.5f + 33f, size.y * 0.5f - 14f), Color.white, "Tag");
-                Label(tag.transform, topLeftBadge, 12, Color.white, Vector2.zero, tag.rectTransform.sizeDelta, TextAnchor.MiddleCenter, true, true);
+                float bw = Mathf.Clamp(topLeftBadge.Length * 17f + 16f, 52f, size.x - 8f);
+                var tag = SlicedBox(rt, "ui_9s_dark_pill", new Vector2(bw, 26f), new Vector2(-size.x * 0.5f + bw * 0.5f + 4f, size.y * 0.5f - 15f), Color.white, "Tag");
+                Label(tag.transform, topLeftBadge, 15, Color.white, Vector2.zero, tag.rectTransform.sizeDelta, TextAnchor.MiddleCenter, true, true);
             }
 
             if (!string.IsNullOrEmpty(bottomRightText))
             {
-                var bl = Label(rt, bottomRightText, size.x >= 110f ? 17 : 14, Color.white, new Vector2(size.x * 0.5f - 10f, -size.y * 0.5f + 16f), new Vector2(size.x - 14f, 24f), TextAnchor.MiddleRight, true, true);
+                int bfs = size.x >= 100f ? 20 : (size.x >= 80f ? 18 : 16);
+                var bl = Label(rt, bottomRightText, bfs, Color.white, new Vector2(size.x * 0.5f - 8f, -size.y * 0.5f + 17f), new Vector2(size.x - 10f, 28f), TextAnchor.MiddleRight, true, true);
                 bl.rectTransform.pivot = new Vector2(1f, 0.5f);
             }
 
             if (redDot)
-                RedDot(rt, new Vector2(size.x * 0.5f - 8f, size.y * 0.5f - 8f), 22f);
+                RedDot(rt, new Vector2(size.x * 0.5f - 8f, size.y * 0.5f - 8f), 24f);
 
             if (onClick != null)
                 TapArea(rt, onClick);
             return rt;
         }
 
-        /// <summary>手绘竖版塔罗纹章大卡（用于战斗三选一圣坛：皇冠圆章 + 腰封铭牌 + 羊皮纸卷轴描述）。</summary>
+        /// <summary>手绘竖版塔罗纹章大卡（放大标题、流派标签与词条正文）。</summary>
         public static RectTransform TarotEmblemCard(
             Transform parent, int modRarity1To3, string iconKey, string title,
             string synergyTag, string desc, string footerTag,
@@ -364,39 +493,39 @@ namespace Wujin
             rt.sizeDelta = size;
             rt.anchoredPosition = pos;
 
-            RawBox(rt, new Vector2(size.x * 0.84f, size.y * 0.88f), new Vector2(0f, -12f), new Color(0f, 0f, 0f, 0.44f), ArtCache.Rounded, "Shadow");
+            RawBox(rt, new Vector2(size.x * 0.88f, size.y * 0.90f), new Vector2(0f, -14f), new Color(0f, 0f, 0f, 0.50f), ArtCache.Rounded, "Shadow");
 
             var frame = Icon(rt, ArtCache.TarotKeyForRarity(modRarity1To3), size, Vector2.zero);
             frame.preserveAspect = false;
             frame.raycastTarget = true;
 
             Color glowCol = modRarity1To3 >= 3
-                ? new Color(1f, 0.82f, 0.28f, 0.26f)
-                : (modRarity1To3 == 2 ? new Color(0.76f, 0.48f, 1f, 0.24f) : new Color(0.38f, 0.72f, 1f, 0.22f));
-            RawBox(rt, new Vector2(size.x * 0.44f, size.x * 0.44f), new Vector2(0f, size.y * 0.145f), glowCol, ArtCache.Circle, "MedallionGlow");
+                ? new Color(1f, 0.84f, 0.30f, 0.32f)
+                : (modRarity1To3 == 2 ? new Color(0.78f, 0.50f, 1f, 0.28f) : new Color(0.40f, 0.74f, 1f, 0.26f));
+            RawBox(rt, new Vector2(size.x * 0.48f, size.x * 0.48f), new Vector2(0f, size.y * 0.148f), glowCol, ArtCache.RadialGlow, "MedallionGlow");
 
             if (!string.IsNullOrEmpty(iconKey))
             {
-                var ic = Icon(rt, iconKey, new Vector2(size.x * 0.42f, size.x * 0.42f), new Vector2(0f, size.y * 0.145f));
+                var ic = Icon(rt, iconKey, new Vector2(size.x * 0.44f, size.x * 0.44f), new Vector2(0f, size.y * 0.148f));
                 ic.gameObject.AddComponent<CampBobFx>().ScaleY = 0.024f;
             }
 
-            int titleFs = !string.IsNullOrEmpty(title) && title.Length >= 7 ? 17 : 20;
-            Label(rt, title, titleFs, Color.white, new Vector2(0f, -size.y * 0.041f), new Vector2(size.x * 0.72f, 34f), TextAnchor.MiddleCenter, true, true);
+            int titleFs = !string.IsNullOrEmpty(title) && title.Length >= 6 ? 19 : 22;
+            Label(rt, title, titleFs, Color.white, new Vector2(0f, -size.y * 0.041f), new Vector2(size.x * 0.74f, 36f), TextAnchor.MiddleCenter, true, true);
 
             if (!string.IsNullOrEmpty(synergyTag))
             {
                 Color synCol = modRarity1To3 >= 3 ? Theme.Hex("B45309") : Theme.Hex("6D28D9");
-                Label(rt, synergyTag, 14, synCol, new Vector2(0f, -size.y * 0.132f), new Vector2(size.x * 0.62f, 24f), TextAnchor.MiddleCenter, true, false);
+                Label(rt, synergyTag, 16, synCol, new Vector2(0f, -size.y * 0.130f), new Vector2(size.x * 0.56f, 26f), TextAnchor.MiddleCenter, true, false);
             }
 
-            var descLbl = Label(rt, desc, 15, Theme.TextDark, new Vector2(0f, -size.y * 0.256f), new Vector2(size.x * 0.58f, size.y * 0.19f), TextAnchor.MiddleCenter, true, false);
+            var descLbl = Label(rt, desc, 16, Theme.TextDark, new Vector2(0f, -size.y * 0.252f), new Vector2(size.x * 0.53f, size.y * 0.21f), TextAnchor.MiddleCenter, true, false);
             descLbl.lineSpacing = 1.08f;
 
             if (!string.IsNullOrEmpty(footerTag))
             {
                 Color footCol = modRarity1To3 >= 3 ? Theme.Hex("C2410C") : modRarity1To3 == 2 ? Theme.Hex("7E22CE") : Theme.Hex("1D4ED8");
-                Label(rt, footerTag, 13, footCol, new Vector2(0f, -size.y * 0.362f), new Vector2(size.x * 0.62f, 22f), TextAnchor.MiddleCenter, true, false);
+                Label(rt, footerTag, 15, footCol, new Vector2(0f, -size.y * 0.364f), new Vector2(size.x * 0.56f, 24f), TextAnchor.MiddleCenter, true, false);
             }
 
             if (onClick != null)
@@ -407,7 +536,7 @@ namespace Wujin
             return rt;
         }
 
-        /// <summary>手绘 TCG 英雄肖像立绘卡（上窗二头身立绘 + 下窗内置羊皮纸铭牌与碎片条，彻底消除多层框嵌套）。</summary>
+        /// <summary>手绘 TCG 英雄肖像立绘卡（大立绘、大字号铭牌与清晰进度条）。</summary>
         public static RectTransform HeroPortraitCard(
             Transform parent, Wujin.Sim.HeroRarity rarity, string heroArt,
             string classTag, string rightBadge, bool rightBadgeGreen,
@@ -424,57 +553,57 @@ namespace Wujin
             bg.color = owned ? Color.white : new Color(0.74f, 0.77f, 0.82f, 1f);
             bg.raycastTarget = onClick != null;
 
-            RawBox(rt, new Vector2(size.x * 0.44f, size.x * 0.14f), new Vector2(0f, -size.y * 0.12f), Color.white, ArtCache.SoftShadow, "Shadow");
-            var hImg = Icon(rt, heroArt, new Vector2(size.x * 0.58f, size.x * 0.58f), new Vector2(0f, size.y * 0.105f),
+            RawBox(rt, new Vector2(size.x * 0.48f, size.x * 0.15f), new Vector2(0f, -size.y * 0.11f), Color.white, ArtCache.SoftShadow, "Shadow");
+            var hImg = Icon(rt, heroArt, new Vector2(size.x * 0.62f, size.x * 0.62f), new Vector2(0f, size.y * 0.11f),
                 owned ? Color.white : new Color(0.32f, 0.35f, 0.42f, 0.92f));
             if (owned) hImg.gameObject.AddComponent<CampBobFx>().ScaleY = 0.022f;
 
             if (!string.IsNullOrEmpty(classTag))
             {
-                var cTag = SlicedBox(rt, "ui_9s_dark_pill", new Vector2(56f, 23f), new Vector2(-size.x * 0.26f, size.y * 0.355f), Color.white, "ClassTag");
-                Label(cTag.transform, classTag, 13, Color.white, Vector2.zero, new Vector2(50f, 20f), TextAnchor.MiddleCenter, true, true);
+                var cTag = SlicedBox(rt, "ui_9s_dark_pill", new Vector2(68f, 28f), new Vector2(-size.x * 0.25f, size.y * 0.36f), Color.white, "ClassTag");
+                Label(cTag.transform, classTag, 16, Color.white, Vector2.zero, new Vector2(62f, 24f), TextAnchor.MiddleCenter, true, true);
             }
 
             if (!string.IsNullOrEmpty(rightBadge))
             {
-                var rTag = SlicedBox(rt, rightBadgeGreen ? "ui_9s_btn_green" : "ui_9s_dark_pill", new Vector2(62f, 24f), new Vector2(size.x * 0.25f, size.y * 0.355f), Color.white, "RightTag");
-                Label(rTag.transform, rightBadge, 13, Color.white, Vector2.zero, new Vector2(56f, 20f), TextAnchor.MiddleCenter, true, true);
+                var rTag = SlicedBox(rt, rightBadgeGreen ? "ui_9s_btn_green" : "ui_9s_dark_pill", new Vector2(74f, 28f), new Vector2(size.x * 0.24f, size.y * 0.36f), Color.white, "RightTag");
+                Label(rTag.transform, rightBadge, 16, Color.white, Vector2.zero, new Vector2(68f, 24f), TextAnchor.MiddleCenter, true, true);
             }
 
-            Label(rt, nameLine, 17, Theme.TextDark, new Vector2(0f, -size.y * 0.292f), new Vector2(size.x * 0.74f, 24f), TextAnchor.MiddleCenter, true, false);
-            ProgressBar(rt, new Vector2(size.x * 0.70f, 18f), new Vector2(0f, -size.y * 0.378f), shardRatio, redDot ? Theme.Success : Theme.StatCyan, subLine);
+            Label(rt, nameLine, 21, Theme.TextDark, new Vector2(0f, -size.y * 0.285f), new Vector2(size.x * 0.84f, 30f), TextAnchor.MiddleCenter, true, false);
+            ProgressBar(rt, new Vector2(size.x * 0.78f, 24f), new Vector2(0f, -size.y * 0.382f), shardRatio, redDot ? Theme.Success : Theme.StatCyan, subLine);
 
             if (redDot)
-                RedDot(rt, new Vector2(size.x * 0.43f, size.y * 0.43f), 24f);
+                RedDot(rt, new Vector2(size.x * 0.43f, size.y * 0.43f), 26f);
 
             if (onClick != null)
                 TapArea(rt, onClick);
             return rt;
         }
 
-        /// <summary>商业级 5 层糖果高光立体按钮（参考图2/3/4/8/9/10）。</summary>
+        /// <summary>商业级 5 层糖果高光立体按钮。</summary>
         public static Button GlossyBtn(
             Transform parent, string label, Vector2 size, Vector2 pos,
-            BtnSkin skin, Action onClick, int fontSize = 24, string iconKey = null, bool redDot = false)
+            BtnSkin skin, Action onClick, int fontSize = 26, string iconKey = null, bool redDot = false)
         {
             var img = SlicedBox(parent, ArtCache.BtnSkinKey(skin), size, pos, Color.white, "Btn_" + label);
             img.raycastTarget = true;
 
-            float yOff = 2f; // 视觉居中在按钮上半亮面（避开底部 8px 立体厚边）
+            float yOff = 2f;
             if (!string.IsNullOrEmpty(iconKey) && ArtCache.Get(iconKey) != null)
             {
-                float icSz = Mathf.Min(size.y * 0.54f, 38f);
-                Icon(img.transform, iconKey, new Vector2(icSz, icSz), new Vector2(-size.x * 0.27f, yOff));
+                float icSz = Mathf.Min(size.y * 0.56f, 42f);
+                Icon(img.transform, iconKey, new Vector2(icSz, icSz), new Vector2(-size.x * 0.28f, yOff));
                 Label(img.transform, label, fontSize, Color.white, new Vector2(icSz * 0.30f, yOff), size - new Vector2(icSz + 16f, 8f), TextAnchor.MiddleCenter, true, true);
             }
             else
             {
-                Color tc = skin == BtnSkin.TabIdle ? Theme.Hex("E8DFD5") : Color.white;
+                Color tc = skin == BtnSkin.TabIdle ? Theme.Hex("EFE7DC") : Color.white;
                 Label(img.transform, label, fontSize, tc, new Vector2(0f, yOff), size - new Vector2(14f, 8f), TextAnchor.MiddleCenter, true, true);
             }
 
             if (redDot)
-                RedDot(img.rectTransform, new Vector2(size.x * 0.5f - 12f, size.y * 0.5f - 10f), 22f);
+                RedDot(img.rectTransform, new Vector2(size.x * 0.5f - 12f, size.y * 0.5f - 10f), 24f);
 
             var btn = img.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
@@ -490,10 +619,9 @@ namespace Wujin
             return btn;
         }
 
-        /// <summary>向后兼容 StickerBtn 并自动路由到商业级 5 层立体按钮皮肤。</summary>
         public static Button StickerBtn(
             Transform parent, string label, Vector2 size, Vector2 pos,
-            Color fill, Action onClick, int fontSize = 24, string iconKey = null)
+            Color fill, Action onClick, int fontSize = 26, string iconKey = null)
         {
             BtnSkin skin = BtnSkin.Blue;
             if (ColorDist(fill, Theme.Primary) < 0.25f) skin = BtnSkin.Yellow;
@@ -504,49 +632,52 @@ namespace Wujin
             return GlossyBtn(parent, label, size, pos, skin, onClick, fontSize, iconKey);
         }
 
-        public static Button CloseCircleBtn(Transform parent, Vector2 pos, Action onClick, float sz = 66f)
+        public static Button CloseCircleBtn(Transform parent, Vector2 pos, Action onClick, float sz = 70f)
         {
             var img = Icon(parent, "ui_btn_close", new Vector2(sz, sz), pos);
             img.raycastTarget = true;
             return TapArea(img.rectTransform, onClick);
         }
 
-        public static Button BackCircleBtn(Transform parent, Vector2 pos, Action onClick, float sz = 72f)
+        public static Button BackCircleBtn(Transform parent, Vector2 pos, Action onClick, float sz = 74f)
         {
             var img = Icon(parent, "ui_btn_back", new Vector2(sz, sz), pos);
             img.raycastTarget = true;
             return TapArea(img.rectTransform, onClick);
         }
 
-        public static Image RedDot(Transform parent, Vector2 pos, float sz = 24f)
+        public static Image RedDot(Transform parent, Vector2 pos, float sz = 26f)
             => Icon(parent, "ui_red_dot", new Vector2(sz, sz), pos);
 
         public static RectTransform SpeechBubble(Transform parent, string text, Vector2 pos, Vector2? size = null, Action onTap = null)
         {
-            Vector2 sz = size ?? new Vector2(210f, 68f);
+            Vector2 sz = size ?? new Vector2(236f, 74f);
             var img = Icon(parent, "ui_speech_bubble", sz, pos);
             img.preserveAspect = false;
-            Label(img.transform, text, 17, Theme.TextDark, new Vector2(0f, 7f), new Vector2(sz.x - 22f, sz.y - 22f), TextAnchor.MiddleCenter, true, false);
+            Label(img.transform, text, 19, Theme.TextDark, new Vector2(0f, 7f), new Vector2(sz.x - 24f, sz.y - 22f), TextAnchor.MiddleCenter, true, false);
             if (onTap != null) TapArea(img.rectTransform, onTap);
             return img.rectTransform;
         }
 
-        /// <summary>半透明深炭货币胶囊（参考图4/5/10/11：左侧溢出货币大图标 + 可选绿色加号 + 右侧粗白数值）。</summary>
-        public static RectTransform CurrencyPill(Transform parent, string iconKey, string valText, Vector2 pos, float width = 148f, Action onPlus = null)
+        /// <summary>高对比深炭货币胶囊（大图标 + 大字号）。</summary>
+        public static RectTransform CurrencyPill(Transform parent, string iconKey, string valText, Vector2 pos, float width = 160f, Action onPlus = null)
         {
-            var pill = SlicedBox(parent, "ui_9s_dark_pill", new Vector2(width, 42f), pos, Color.white, "Cur_" + iconKey);
-            Icon(pill.transform, iconKey, new Vector2(44f, 44f), new Vector2(-width * 0.5f + 12f, 1f));
+            var pill = SlicedBox(parent, "ui_9s_dark_pill", new Vector2(width, 48f), pos, Color.white, "Cur_" + iconKey);
+            Icon(pill.transform, iconKey, new Vector2(48f, 48f), new Vector2(-width * 0.5f + 14f, 1f));
             if (onPlus != null)
             {
-                var pl = Icon(pill.transform, "ui_plus_green", new Vector2(24f, 24f), new Vector2(-width * 0.5f + 30f, -10f));
+                var pl = Icon(pill.transform, "ui_plus_green", new Vector2(28f, 28f), new Vector2(width * 0.5f - 14f, 0f));
                 TapArea(pl.rectTransform, onPlus);
                 TapArea(pill.rectTransform, onPlus);
+                Label(pill.transform, valText, 22, Color.white, new Vector2(2f, 0f), new Vector2(width - 68f, 42f), TextAnchor.MiddleCenter, true, true);
             }
-            Label(pill.transform, valText, 20, Color.white, new Vector2(14f, 0f), new Vector2(width - 44f, 38f), TextAnchor.MiddleCenter, true, true);
+            else
+            {
+                Label(pill.transform, valText, 22, Color.white, new Vector2(14f, 0f), new Vector2(width - 48f, 42f), TextAnchor.MiddleCenter, true, true);
+            }
             return pill.rectTransform;
         }
 
-        /// <summary>轻量点击热区（带按压缩放动效）。</summary>
         public static Button TapArea(RectTransform target, Action onClick, string sfx = "ui_click")
         {
             var img = target.GetComponent<Image>();
@@ -581,39 +712,40 @@ namespace Wujin
             fill.rectTransform.pivot = new Vector2(0f, 0.5f);
             fill.rectTransform.anchoredPosition = Vector2.zero;
             if (!string.IsNullOrEmpty(centerText))
-                Label(bg.transform, centerText, Mathf.Max(14, Mathf.RoundToInt(size.y * 0.68f)), Color.white, Vector2.zero, size, TextAnchor.MiddleCenter, true, true);
+                Label(bg.transform, centerText, Mathf.Max(16, Mathf.RoundToInt(size.y * 0.72f)), Color.white, Vector2.zero, size, TextAnchor.MiddleCenter, true, true);
             return (bg.rectTransform, fill.rectTransform);
         }
 
-        /// <summary>
-        /// 参考图3 & 图10 商业标准弹窗：
-        /// 天蓝色高光顶栏 + 右上角红圆关闭键 + 可选暗黑圣殿/聚光舞台插画区 + 暖奶油内容区。
-        /// </summary>
         public static RectTransform OpenStandardModal(
             string title, Vector2 boxSize, string stageBgKey, float stageHeight,
             out RectTransform stageRoot, out RectTransform content, Action onClose = null)
         {
             Clear(ModalRoot);
-            var mask = RawBox(ModalRoot, Vector2.zero, Vector2.zero, new Color(0.05f, 0.07f, 0.10f, 0.76f), ArtCache.White, "ModalMask");
+            float maxModalW = SafeContentW;
+            float maxModalH = CanvasHeight - SafeTopPad() - SafeBottomPad() - 24f;
+            boxSize.x = Mathf.Min(boxSize.x, maxModalW);
+            boxSize.y = Mathf.Min(boxSize.y, Mathf.Max(620f, maxModalH));
+
+            var mask = RawBox(ModalRoot, Vector2.zero, Vector2.zero, new Color(0.04f, 0.06f, 0.10f, 0.80f), ArtCache.White, "ModalMask");
             Stretch(mask.rectTransform);
             mask.raycastTarget = true;
 
-            var shellImg = SlicedBox(mask.transform, "ui_9s_modal_shell", boxSize, Vector2.zero, Color.white, "ModalShell");
+            float yCenterShift = -(SafeTopPad() - SafeBottomPad()) * 0.25f;
+            var shellImg = SlicedBox(mask.transform, "ui_9s_modal_shell", boxSize, new Vector2(0f, yCenterShift), Color.white, "ModalShell");
             shellImg.raycastTarget = true;
             var shell = shellImg.rectTransform;
 
-            // 顶部天蓝高光横栏（参考图3/10）
-            float headerH = 74f;
+            float headerH = 80f;
             var header = SlicedBox(shell, "ui_9s_header_blue", new Vector2(boxSize.x - 4f, headerH), new Vector2(0f, boxSize.y * 0.5f - headerH * 0.5f - 2f), Color.white, "BlueHeader");
-            Label(header.transform, title, 30, Color.white, new Vector2(0f, 2f), new Vector2(boxSize.x - 140f, 56f), TextAnchor.MiddleCenter, true, true);
+            Label(header.transform, title, 32, Color.white, new Vector2(0f, 2f), new Vector2(boxSize.x - 148f, 60f), TextAnchor.MiddleCenter, true, true);
 
             if (onClose != null)
             {
-                CloseCircleBtn(shell, new Vector2(boxSize.x * 0.5f - 30f, boxSize.y * 0.5f - 32f), () =>
+                CloseCircleBtn(shell, new Vector2(boxSize.x * 0.5f - 32f, boxSize.y * 0.5f - 34f), () =>
                 {
                     Clear(ModalRoot);
                     onClose();
-                }, 66f);
+                }, 70f);
             }
 
             float usedTop = headerH + 4f;
@@ -621,7 +753,7 @@ namespace Wujin
             {
                 stageRoot = CoverFrame(shell, stageBgKey, new Vector2(boxSize.x - 16f, stageHeight),
                     new Vector2(0f, boxSize.y * 0.5f - usedTop - stageHeight * 0.5f), Theme.Hex("1D3549"), false, "ModalStage");
-                var divLine = RawBox(shell, new Vector2(boxSize.x - 14f, 4f), new Vector2(0f, boxSize.y * 0.5f - usedTop - stageHeight), Theme.Ink, ArtCache.White, "StageDiv");
+                RawBox(shell, new Vector2(boxSize.x - 14f, 4f), new Vector2(0f, boxSize.y * 0.5f - usedTop - stageHeight), Theme.Ink, ArtCache.White, "StageDiv");
                 usedTop += stageHeight + 4f;
             }
             else
@@ -642,9 +774,23 @@ namespace Wujin
         public static void Toast(string message)
         {
             if (ToastRoot == null || string.IsNullOrEmpty(message)) return;
-            var card = SlicedBox(ToastRoot, "ui_9s_dark_pill", new Vector2(560f, 62f), new Vector2(0f, 250f), Color.white, "Toast").rectTransform;
-            Label(card, message, 23, Color.white, Vector2.zero, new Vector2(530f, 54f), TextAnchor.MiddleCenter, true, true);
+            var card = SlicedBox(ToastRoot, "ui_9s_dark_pill", new Vector2(620f, 70f), new Vector2(0f, 220f), Color.white, "Toast").rectTransform;
+            Label(card, message, 25, Color.white, Vector2.zero, new Vector2(586f, 60f), TextAnchor.MiddleCenter, true, true);
             card.gameObject.AddComponent<ToastFloatFx>();
+        }
+    }
+
+    public sealed class CanvasAspectWatcher : MonoBehaviour
+    {
+        int _lastW, _lastH;
+
+        void Update()
+        {
+            if (Screen.width == _lastW && Screen.height == _lastH) return;
+            _lastW = Screen.width;
+            _lastH = Screen.height;
+            if (UiKit.Scaler != null)
+                UiKit.Scaler.matchWidthOrHeight = UiKit.CalcMatchFactor();
         }
     }
 
@@ -659,11 +805,10 @@ namespace Wujin
         public void OnPointerExit(PointerEventData eventData) { Capture(); transform.localScale = _baseScale; }
     }
 
-    /// <summary>营地与展台棋子轻柔呼吸浮动组件。</summary>
     public sealed class CampBobFx : MonoBehaviour
     {
         public float Speed = 2.6f;
-        public float ScaleY = 0.035f;
+        public float ScaleY = 0.032f;
         float _phase;
         Vector3 _baseScale;
 
@@ -697,12 +842,11 @@ namespace Wujin
         {
             _t += Time.unscaledDeltaTime;
             _rt.anchoredPosition += new Vector2(0f, Time.unscaledDeltaTime * 48f);
-            if (_t > 1.0f) _cg.alpha = Mathf.Clamp01(1f - (_t - 1.0f) / 0.45f);
-            if (_t >= 1.45f) Destroy(gameObject);
+            if (_t > 1.05f) _cg.alpha = Mathf.Clamp01(1f - (_t - 1.05f) / 0.45f);
+            if (_t >= 1.50f) Destroy(gameObject);
         }
     }
 
-    /// <summary>三选一塔罗纹章卡错峰翻牌弹出动效。</summary>
     public sealed class TarotDealFx : MonoBehaviour
     {
         float _delay;

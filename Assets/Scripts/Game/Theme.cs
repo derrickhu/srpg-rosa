@@ -148,11 +148,17 @@ namespace Wujin
         static readonly Dictionary<string, Sprite> _sprites = new Dictionary<string, Sprite>();
         static readonly Dictionary<string, Sprite> _sliced = new Dictionary<string, Sprite>();
         static Sprite _white, _roundFill, _inkCard, _stickerBtn, _circle, _softShadow;
+        static Sprite _topGrad, _botGrad, _radialGlow, _ring, _vignette;
 
         public static Sprite White => _white ? _white : (_white = MakeSolid());
         public static Sprite Rounded => _roundFill ? _roundFill : (_roundFill = MakeNineSlice(64, 18, Color.white, Color.clear, 0, Color.clear, 0));
         public static Sprite Circle => _circle ? _circle : (_circle = MakeCircle(64, Color.white));
-        public static Sprite SoftShadow => _softShadow ? _softShadow : (_softShadow = MakeOvalShadow(64));
+        public static Sprite SoftShadow => _softShadow ? _softShadow : (_softShadow = MakeOvalShadow(80));
+        public static Sprite TopGradient => _topGrad ? _topGrad : (_topGrad = MakeVerticalGradient(64, topOpaque: true));
+        public static Sprite BottomGradient => _botGrad ? _botGrad : (_botGrad = MakeVerticalGradient(64, topOpaque: false));
+        public static Sprite RadialGlow => _radialGlow ? _radialGlow : (_radialGlow = MakeRadialGlow(96));
+        public static Sprite Ring => _ring ? _ring : (_ring = MakeRing(80, 0.72f, 0.96f));
+        public static Sprite Vignette => _vignette ? _vignette : (_vignette = MakeEdgeVignette(128));
         public static Sprite InkCard => _inkCard ? _inkCard : (_inkCard = MakeNineSlice(72, 18, Color.white, Theme.Ink, 4, Color.clear, 0));
         public static Sprite StickerBox => _stickerBtn ? _stickerBtn : (_stickerBtn = MakeNineSlice(80, 20, Color.white, Theme.Ink, 4, Theme.Paper, 3));
 
@@ -254,6 +260,8 @@ namespace Wujin
             if (stem == "ui_9s_dark_pill") return new Vector4(28, 16, 28, 16);
             if (stem == "ui_9s_guide_blue") return new Vector4(28, 24, 28, 24);
             if (stem == "ui_9s_merch_card") return new Vector4(28, 66, 28, 28);
+            if (stem == "ui_9s_board_frame") return new Vector4(44, 44, 44, 44);
+            if (stem.StartsWith("ui_tile_")) return new Vector4(16, 16, 16, 16);
             if (stem.StartsWith("ui_9s_tab_")) return new Vector4(26, 18, 26, 18);
             if (stem.StartsWith("ui_9s_btn_")) return new Vector4(36, 18, 24, 20);
             return new Vector4(20, 20, 20, 20);
@@ -330,11 +338,81 @@ namespace Wujin
                     float nx = (x + 0.5f - size * 0.5f) / (size * 0.45f);
                     float ny = (y + 0.5f - size * 0.5f) / (size * 0.24f);
                     float d = nx * nx + ny * ny;
-                    float a = d >= 1f ? 0f : Mathf.Pow(1f - d, 1.4f) * 0.38f;
-                    t.SetPixel(x, y, new Color(0.08f, 0.06f, 0.05f, a));
+                    float a = d >= 1f ? 0f : Mathf.Pow(1f - d, 1.35f) * 0.52f;
+                    t.SetPixel(x, y, new Color(0.05f, 0.04f, 0.03f, a));
                 }
             t.Apply();
             return Sprite.Create(t, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        }
+
+        static Sprite MakeVerticalGradient(int h, bool topOpaque)
+        {
+            var t = new Texture2D(4, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            for (int y = 0; y < h; y++)
+            {
+                float u = y / (float)(h - 1);
+                float a = topOpaque ? Mathf.Pow(u, 1.55f) : Mathf.Pow(1f - u, 1.55f);
+                var col = new Color(1f, 1f, 1f, a);
+                for (int x = 0; x < 4; x++) t.SetPixel(x, y, col);
+            }
+            t.Apply();
+            return Sprite.Create(t, new Rect(0, 0, 4, h), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        static Sprite MakeRadialGlow(int size)
+        {
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            float half = size * 0.5f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(half, half)) / half;
+                    float a = d >= 1f ? 0f : Mathf.Pow(1f - d, 1.85f);
+                    t.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            t.Apply();
+            return Sprite.Create(t, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        }
+
+        static Sprite MakeRing(int size, float innerRatio, float outerRatio)
+        {
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            float half = size * 0.5f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f - half) / half;
+                    float ny = (y + 0.5f - half) / (half * 0.48f);
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float a = 0f;
+                    if (r >= innerRatio - 0.06f && r <= outerRatio + 0.06f)
+                    {
+                        float inEdge = Mathf.Clamp01((r - (innerRatio - 0.06f)) / 0.06f);
+                        float outEdge = Mathf.Clamp01(((outerRatio + 0.06f) - r) / 0.06f);
+                        a = inEdge * outEdge;
+                    }
+                    t.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            t.Apply();
+            return Sprite.Create(t, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        }
+
+        static Sprite MakeEdgeVignette(int size)
+        {
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            float half = size * 0.5f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f - half) / (half * 0.92f);
+                    float ny = (y + 0.5f - half) / (half * 0.92f);
+                    float d = Mathf.Sqrt(nx * nx * 1.15f + ny * ny * 0.95f);
+                    float a = Mathf.Clamp01((d - 0.52f) / 0.62f);
+                    a = a * a * 0.88f;
+                    t.SetPixel(x, y, new Color(0.05f, 0.08f, 0.05f, a));
+                }
+            t.Apply();
+            return Sprite.Create(t, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
     }
 

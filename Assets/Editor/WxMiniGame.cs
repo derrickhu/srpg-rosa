@@ -22,6 +22,7 @@ namespace Wujin.EditorTools
             {
                 ProjectSetup.SyncAllAssets();
                 ActivateWeChat();
+                EnsureWxAssembliesLoaded();
                 EnsureConfig();
                 object result = Invoke("WeChatWASM.WXConvertCore", "DoExport", new object[] { true });
                 bool ok = result != null && result.ToString() == "SUCCEED";
@@ -45,10 +46,21 @@ namespace Wujin.EditorTools
 
         static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
 
+        static void EnsureWxAssembliesLoaded()
+        {
+            foreach (var name in new[] { "Wx", "WxEditor", "wx-editor" })
+            {
+                try { Assembly.Load(name); } catch { }
+            }
+        }
+
         static void EnsureConfig()
         {
-            var config = AssetDatabase.LoadAssetAtPath<ScriptableObject>(ConfigPath);
+            var config = Invoke("WeChatWASM.UnityUtil", "GetEditorConf", Array.Empty<object>()) as ScriptableObject;
+            if (config == null)
+                config = AssetDatabase.LoadAssetAtPath<ScriptableObject>(ConfigPath);
             if (config == null) throw new Exception("缺少 " + ConfigPath);
+
             var so = new SerializedObject(config);
             Set(so, "ProjectConf.projectName", CloudConfig.GameName);
             Set(so, "ProjectConf.Appid", CloudConfig.AppId);
@@ -150,12 +162,19 @@ namespace Wujin.EditorTools
 
         static void ActivateWeChat()
         {
-            if (Enum.TryParse<BuildTarget>("WeixinMiniGame", out var target) && EditorUserBuildSettings.activeBuildTarget != target)
+            if (Enum.TryParse<BuildTarget>("WeixinMiniGame", out var target))
             {
-                Enum.TryParse<BuildTargetGroup>("WeixinMiniGame", out var group);
-                EditorUserBuildSettings.SwitchActiveBuildTarget(group, target);
+                if (EditorUserBuildSettings.activeBuildTarget != target)
+                {
+                    Enum.TryParse<BuildTargetGroup>("WeixinMiniGame", out var group);
+                    EditorUserBuildSettings.SwitchActiveBuildTarget(group, target);
+                }
+                var miniGameType = typeof(PlayerSettings).GetNestedType("MiniGame", BindingFlags.Public | BindingFlags.NonPublic);
+                var setSub = miniGameType?.GetMethod("SetActiveSubplatformNoRefresh", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                setSub?.Invoke(null, new object[] { 1 });
+                return;
             }
-            else if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
             {
                 EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL);
             }

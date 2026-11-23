@@ -6,8 +6,9 @@ using Wujin.Sim;
 namespace Wujin
 {
     /// <summary>
-    /// 2D 战棋程序化灵动棋子组件（取代僵硬多帧图集）：
-    /// 脚底锚定错相呼吸、抛物线跃步走格、落脚烟尘、蓄力突刺、受击闪白顿帧、独立椭圆软阴影、头顶粗墨边血盾能量条与集火准星。
+    /// 2D 战棋高辨识度灵动棋子组件：
+    /// 新增脚底阵营光环（我方翠蓝/满能金环 · 敌方绯红威胁环），彻底区分友军、敌军与地形障碍；
+    /// 布阵阶段自动隐藏头顶琐碎数字防重叠，交锋阶段展示加粗高对比血盾能量条与大号飘字。
     /// </summary>
     public sealed class SrpgPuppet : MonoBehaviour
     {
@@ -17,6 +18,7 @@ namespace Wujin
 
         RectTransform _rt;
         RectTransform _shadowRt;
+        Image _ringImg;
         RectTransform _bodyRt;
         Image _bodyImg;
         RectTransform _hpFill, _shieldFill, _energyFill;
@@ -27,10 +29,11 @@ namespace Wujin
         float _facingSign = 1f;
         float _flashTimer;
         bool _animating;
+        bool _showHpNumber = true;
 
         public RectTransform Rect => _rt;
 
-        public static SrpgPuppet Create(Transform boardLayer, BoardUnit u, Vector2 anchoredPos, float cellSize, System.Action onTap)
+        public static SrpgPuppet Create(Transform boardLayer, BoardUnit u, Vector2 anchoredPos, float cellSize, bool showHpNumber, System.Action onTap)
         {
             var rt = UiKit.MakeRect(boardLayer, "Unit_" + u.Uid);
             rt.sizeDelta = new Vector2(cellSize, cellSize);
@@ -41,6 +44,7 @@ namespace Wujin
             p.Uid = u.Uid;
             p.Faction = u.Faction;
             p.GridPos = u.Pos;
+            p._showHpNumber = showHpNumber;
             p._phaseOffset = Random.Range(0f, 6.28f);
             p.BuildVisual(u, cellSize, onTap);
             return p;
@@ -48,80 +52,108 @@ namespace Wujin
 
         void BuildVisual(BoardUnit u, float cellSize, System.Action onTap)
         {
-            float scaleMul = u.IsBoss ? 1.32f : u.IsElite ? 1.15f : 1.0f;
-            float spriteSz = cellSize * 0.98f * scaleMul;
+            float scaleMul = u.IsBoss ? 1.30f : u.IsElite ? 1.14f : 1.04f;
+            float spriteSz = cellSize * 1.02f * scaleMul;
 
-            // 1. 地面独立椭圆软阴影
-            var shImg = UiKit.RawBox(_rt, new Vector2(cellSize * 0.68f * scaleMul, cellSize * 0.28f * scaleMul), new Vector2(0f, -cellSize * 0.30f), Color.white, ArtCache.SoftShadow, "Shadow");
+            // 1. 地面阵营光环 + 椭圆软阴影（一眼区分我方蓝金环 / 敌方绯红环 / 地形）
+            Color baseRingCol = u.Faction == Faction.Player
+                ? new Color(0.24f, 0.86f, 1f, 0.62f)
+                : new Color(0.98f, 0.28f, 0.26f, 0.58f);
+            _ringImg = UiKit.RawBox(_rt, new Vector2(cellSize * 0.78f, cellSize * 0.34f), new Vector2(0f, -cellSize * 0.30f), baseRingCol, ArtCache.Ring, "FactionRing");
+
+            var shImg = UiKit.RawBox(_rt, new Vector2(cellSize * 0.70f * scaleMul, cellSize * 0.30f * scaleMul), new Vector2(0f, -cellSize * 0.30f), Color.white, ArtCache.SoftShadow, "Shadow");
             _shadowRt = shImg.rectTransform;
 
-            // 2. 角色精修 2D 母版立绘（脚底锚定 Pivot 0.5, 0.06）
+            // 2. 角色精修 2D 立绘
             _bodyRt = UiKit.MakeRect(_rt, "Body");
             _bodyRt.pivot = new Vector2(0.5f, 0.06f);
             _bodyRt.sizeDelta = new Vector2(spriteSz, spriteSz);
-            _bodyRt.anchoredPosition = new Vector2(0f, -cellSize * 0.34f);
+            _bodyRt.anchoredPosition = new Vector2(0f, -cellSize * 0.33f);
 
             _bodyImg = _bodyRt.gameObject.AddComponent<Image>();
             _bodyImg.sprite = ArtCache.Get(u.Art) ?? ArtCache.Circle;
             _bodyImg.preserveAspect = true;
             _bodyImg.raycastTarget = false;
 
-            // 3. 头顶粗墨边血条 + 护盾条 + 奥义能量条 + 职业色点
-            float barW = cellSize * (u.IsBoss ? 0.96f : 0.80f);
-            float barY = cellSize * (u.IsBoss ? 0.62f : 0.48f);
-            var barBg = UiKit.RawBox(_rt, new Vector2(barW + 4f, u.Faction == Faction.Player ? 15f : 11f), new Vector2(0f, barY), Theme.Ink, ArtCache.Rounded, "HpBg");
+            // 3. 头顶加粗高对比血盾能量条
+            float barW = cellSize * (u.IsBoss ? 0.94f : 0.82f);
+            float barY = cellSize * (u.IsBoss ? 0.58f : 0.46f);
+            float barH = u.Faction == Faction.Player ? 17f : 13f;
+            var barBg = UiKit.RawBox(_rt, new Vector2(barW + 4f, barH), new Vector2(0f, barY), Theme.Ink, ArtCache.Rounded, "HpBg");
 
             Color hpCol = u.Faction == Faction.Player ? Theme.HpGreen : Theme.HpRed;
-            var hpImg = UiKit.RawBox(barBg.transform, new Vector2(barW, 7f), new Vector2(0f, u.Faction == Faction.Player ? 2f : 0f), hpCol, ArtCache.White, "HpFill");
+            float hpStripH = u.Faction == Faction.Player ? 8f : 9f;
+            float hpOffY = u.Faction == Faction.Player ? 2.5f : 0f;
+            var hpImg = UiKit.RawBox(barBg.transform, new Vector2(barW, hpStripH), new Vector2(0f, hpOffY), hpCol, ArtCache.White, "HpFill");
             _hpFill = hpImg.rectTransform;
             _hpFill.anchorMin = _hpFill.anchorMax = new Vector2(0f, 0.5f);
             _hpFill.pivot = new Vector2(0f, 0.5f);
-            _hpFill.anchoredPosition = new Vector2(2f, u.Faction == Faction.Player ? 2f : 0f);
+            _hpFill.anchoredPosition = new Vector2(2f, hpOffY);
 
-            var shBar = UiKit.RawBox(barBg.transform, new Vector2(0f, 7f), Vector2.zero, Theme.ShieldCyan, ArtCache.White, "ShieldFill");
+            var shBar = UiKit.RawBox(barBg.transform, new Vector2(0f, hpStripH), Vector2.zero, Theme.ShieldCyan, ArtCache.White, "ShieldFill");
             _shieldFill = shBar.rectTransform;
             _shieldFill.anchorMin = _shieldFill.anchorMax = new Vector2(0f, 0.5f);
             _shieldFill.pivot = new Vector2(0f, 0.5f);
-            _shieldFill.anchoredPosition = new Vector2(2f, u.Faction == Faction.Player ? 2f : 0f);
+            _shieldFill.anchoredPosition = new Vector2(2f, hpOffY);
 
             if (u.Faction == Faction.Player)
             {
-                var enImg = UiKit.RawBox(barBg.transform, new Vector2(barW, 3.5f), Vector2.zero, Theme.Gold, ArtCache.White, "EnFill");
+                var enImg = UiKit.RawBox(barBg.transform, new Vector2(barW, 4f), Vector2.zero, Theme.Gold, ArtCache.White, "EnFill");
                 _energyFill = enImg.rectTransform;
                 _energyFill.anchorMin = _energyFill.anchorMax = new Vector2(0f, 0.5f);
                 _energyFill.pivot = new Vector2(0f, 0.5f);
-                _energyFill.anchoredPosition = new Vector2(2f, -3.5f);
+                _energyFill.anchoredPosition = new Vector2(2f, -4f);
             }
 
             // 职业色圆点徽记
-            var pip = UiKit.RawBox(barBg.transform, new Vector2(14f, 14f), new Vector2(-barW * 0.5f - 5f, 0f), Theme.Ink, ArtCache.Circle, "ClassPip");
-            UiKit.RawBox(pip.transform, new Vector2(10f, 10f), Vector2.zero, Theme.ClassAccent(u.Class), ArtCache.Circle, "Dot");
+            var pip = UiKit.RawBox(barBg.transform, new Vector2(16f, 16f), new Vector2(-barW * 0.5f - 5f, 0f), Theme.Ink, ArtCache.Circle, "ClassPip");
+            UiKit.RawBox(pip.transform, new Vector2(11f, 11f), Vector2.zero, Theme.ClassAccent(u.Class), ArtCache.Circle, "Dot");
 
-            _hpTxt = UiKit.Label(barBg.transform, u.Hp.ToString(), 14, Theme.Paper, new Vector2(0f, 12f), new Vector2(100f, 20f), TextAnchor.MiddleCenter, true, true);
+            _hpTxt = UiKit.Label(barBg.transform, u.Hp.ToString(), 16, Theme.Paper, new Vector2(0f, 15f), new Vector2(110f, 22f), TextAnchor.MiddleCenter, true, true);
+            _hpTxt.gameObject.SetActive(_showHpNumber);
 
             // 4. 集火锁定红准星
-            var focusImg = UiKit.RawBox(_rt, new Vector2(cellSize * 0.88f, cellSize * 0.42f), new Vector2(0f, -cellSize * 0.24f), Theme.Danger, ArtCache.Rounded, "Focus");
+            var focusImg = UiKit.RawBox(_rt, new Vector2(cellSize * 0.90f, cellSize * 0.44f), new Vector2(0f, -cellSize * 0.26f), Theme.Danger, ArtCache.Ring, "Focus");
             _focusMark = focusImg.rectTransform;
-            UiKit.Label(_focusMark, "集火", 16, Theme.Paper, new Vector2(0f, cellSize * 0.55f), new Vector2(72f, 24f), TextAnchor.MiddleCenter, true, true);
+            var fPill = UiKit.SlicedBox(_focusMark, "ui_9s_btn_red", new Vector2(68f, 26f), new Vector2(0f, cellSize * 0.58f), Color.white, "FocusTag");
+            UiKit.Label(fPill.transform, "集火", 16, Color.white, Vector2.zero, new Vector2(62f, 22f), TextAnchor.MiddleCenter, true, true);
             _focusMark.gameObject.SetActive(false);
 
             UiKit.TapArea(_rt, onTap, "ui_click");
             SyncBars(u.Hp, u.MaxHp, u.Shield, u.Energy, false);
         }
 
+        public void SetShowHpNumber(bool show)
+        {
+            _showHpNumber = show;
+            if (_hpTxt != null) _hpTxt.gameObject.SetActive(show);
+        }
+
         public void SyncBars(int hp, int maxHp, int shield, int energy, bool isFocused)
         {
             float barW = ((RectTransform)_hpFill.parent).sizeDelta.x - 4f;
+            float hpStripH = Faction == Faction.Player ? 8f : 9f;
             float hpR = Mathf.Clamp01(hp / (float)Mathf.Max(1, maxHp));
-            _hpFill.sizeDelta = new Vector2(barW * hpR, 7f);
+            _hpFill.sizeDelta = new Vector2(barW * hpR, hpStripH);
 
             float shR = Mathf.Clamp01(shield / (float)Mathf.Max(1, maxHp));
-            _shieldFill.sizeDelta = new Vector2(barW * shR, 7f);
+            _shieldFill.sizeDelta = new Vector2(barW * shR, hpStripH);
 
             if (_energyFill != null)
-                _energyFill.sizeDelta = new Vector2(barW * Mathf.Clamp01(energy / 100f), 3.5f);
+                _energyFill.sizeDelta = new Vector2(barW * Mathf.Clamp01(energy / 100f), 4f);
+
+            if (_ringImg != null && Faction == Faction.Player)
+            {
+                _ringImg.color = energy >= 100
+                    ? new Color(1f, 0.84f, 0.22f, 0.82f)
+                    : new Color(0.24f, 0.86f, 1f, 0.62f);
+            }
+
             if (_hpTxt != null)
+            {
+                _hpTxt.gameObject.SetActive(_showHpNumber);
                 _hpTxt.text = shield > 0 ? $"{Mathf.Max(0, hp)}+{shield}" : Mathf.Max(0, hp).ToString();
+            }
             if (_focusMark != null)
                 _focusMark.gameObject.SetActive(isFocused);
         }
@@ -153,7 +185,6 @@ namespace Wujin
             if (_bodyImg != null) _bodyImg.color = new Color(1f, 0.35f, 0.35f, 1f);
         }
 
-        /// <summary>单格抛物线弹性跃步（带起落挤压拉伸、朝向翻转与阴影缩放）。</summary>
         public IEnumerator HopTo(Vector2 targetAnchoredPos, float duration)
         {
             _animating = true;
@@ -171,7 +202,7 @@ namespace Wujin
                 Vector2 pos = Vector2.Lerp(start, targetAnchoredPos, u);
                 float lift = 4f * u * (1f - u) * arcH;
                 _rt.anchoredPosition = pos;
-                _bodyRt.anchoredPosition = new Vector2(0f, -_rt.sizeDelta.y * 0.34f + lift);
+                _bodyRt.anchoredPosition = new Vector2(0f, -_rt.sizeDelta.y * 0.33f + lift);
 
                 float stretch = u < 0.25f ? 1.12f : u > 0.8f ? 0.90f : 1.04f;
                 _bodyRt.localScale = new Vector3(_facingSign * (2f - stretch), stretch, 1f);
@@ -181,13 +212,12 @@ namespace Wujin
             }
 
             _rt.anchoredPosition = targetAnchoredPos;
-            _bodyRt.anchoredPosition = new Vector2(0f, -_rt.sizeDelta.y * 0.34f);
+            _bodyRt.anchoredPosition = new Vector2(0f, -_rt.sizeDelta.y * 0.33f);
             _shadowRt.localScale = Vector3.one;
             _bodyRt.localScale = new Vector3(_facingSign, 1f, 1f);
             _animating = false;
         }
 
-        /// <summary>近战/施法蓄力突刺动作（向后拉身 → 极速前冲 → 命中回调 → 弹回）。</summary>
         public IEnumerator LungeAttack(Vector2 targetPos, float speedMul, System.Action onImpact)
         {
             _animating = true;
@@ -196,7 +226,6 @@ namespace Wujin
             if (Mathf.Abs(dir.x) > 4f) _facingSign = dir.x >= 0f ? 1f : -1f;
             Vector2 norm = dir.sqrMagnitude > 1f ? dir.normalized : Vector2.up;
 
-            // 1. 向后蓄力
             Vector2 back = origin - norm * 14f;
             float dur1 = 0.07f / speedMul;
             for (float t = 0; t < dur1; t += Time.deltaTime)
@@ -206,7 +235,6 @@ namespace Wujin
                 yield return null;
             }
 
-            // 2. 极速突刺
             Vector2 thrust = origin + norm * Mathf.Min(48f, dir.magnitude * 0.55f);
             float dur2 = 0.08f / speedMul;
             for (float t = 0; t < dur2; t += Time.deltaTime)
@@ -217,10 +245,8 @@ namespace Wujin
             }
 
             onImpact?.Invoke();
-            // 45ms 受击顿帧（Hit-Stop）强化打击感！
             yield return new WaitForSeconds(0.042f / speedMul);
 
-            // 3. 弹回原格
             float dur3 = 0.10f / speedMul;
             for (float t = 0; t < dur3; t += Time.deltaTime)
             {
@@ -245,14 +271,14 @@ namespace Wujin
         }
     }
 
-    /// <summary>2D 扁平卡通战斗特效与飘字池（平涂冲击环、元素弹道、受击刀光、归因飘字、奥义横幅）。</summary>
+    /// <summary>2D 扁平卡通战斗特效与大号飘字池。</summary>
     public static class SrpgVfx
     {
         public static void SpawnDust(Transform parent, Vector2 pos)
         {
             for (int i = -1; i <= 1; i += 2)
             {
-                var d = UiKit.RawBox(parent, new Vector2(16f, 16f), pos + new Vector2(i * 10f, 0f), Theme.Paper.WithA(0.82f), ArtCache.Circle, "Dust");
+                var d = UiKit.RawBox(parent, new Vector2(18f, 18f), pos + new Vector2(i * 10f, 0f), Theme.Paper.WithA(0.84f), ArtCache.Circle, "Dust");
                 d.gameObject.AddComponent<SimpleBurstFx>().Setup(new Vector2(i * 22f, 12f), 0.24f, 1.4f);
             }
         }
@@ -265,7 +291,7 @@ namespace Wujin
                 : elem == ElementKind.Holy ? Theme.Hex("FACC15")
                 : Theme.Paper;
 
-            float sz = big ? 115f : 72f;
+            float sz = big ? 120f : 78f;
             var ring = UiKit.RawBox(parent, new Vector2(sz, sz), pos, col.WithA(0.88f), ArtCache.Circle, "Impact");
             ring.gameObject.AddComponent<SimpleBurstFx>().Setup(Vector2.zero, 0.25f, 1.65f);
 
@@ -273,27 +299,27 @@ namespace Wujin
             core.gameObject.AddComponent<SimpleBurstFx>().Setup(Vector2.zero, 0.18f, 1.3f);
         }
 
-        public static void SpawnFloatNumber(Transform parent, Vector2 pos, string text, Color col, int fontSize = 26)
+        public static void SpawnFloatNumber(Transform parent, Vector2 pos, string text, Color col, int fontSize = 28)
         {
             var rt = UiKit.MakeRect(parent, "FloatNum");
-            rt.anchoredPosition = pos + new Vector2(Random.Range(-10f, 10f), 26f);
-            rt.sizeDelta = new Vector2(220f, 44f);
-            var lbl = UiKit.Label(rt, text, fontSize, col, Vector2.zero, new Vector2(220f, 44f), TextAnchor.MiddleCenter, true, true);
-            lbl.rectTransform.localScale = Vector3.one * 1.12f;
-            rt.gameObject.AddComponent<SimpleBurstFx>().Setup(new Vector2(0f, 56f), 0.68f, 1.0f);
+            rt.anchoredPosition = pos + new Vector2(Random.Range(-10f, 10f), 28f);
+            rt.sizeDelta = new Vector2(240f, 48f);
+            var lbl = UiKit.Label(rt, text, fontSize, col, Vector2.zero, new Vector2(240f, 48f), TextAnchor.MiddleCenter, true, true);
+            lbl.rectTransform.localScale = Vector3.one * 1.14f;
+            rt.gameObject.AddComponent<SimpleBurstFx>().Setup(new Vector2(0f, 58f), 0.68f, 1.0f);
         }
 
         public static void ShowUltimateBanner(Transform parent, string heroArt, string heroName, string ultName, Color classCol)
         {
             var holder = UiKit.MakeRect(parent, "UltCutIn");
             UiKit.Stretch(holder);
-            var dim = UiKit.RawBox(holder, Vector2.zero, Vector2.zero, new Color(0.05f, 0.07f, 0.12f, 0.58f), ArtCache.White, "Dim");
+            var dim = UiKit.RawBox(holder, Vector2.zero, Vector2.zero, new Color(0.05f, 0.07f, 0.12f, 0.60f), ArtCache.White, "Dim");
             UiKit.Stretch(dim.rectTransform);
 
-            var band = UiKit.InkCard(holder, new Vector2(720f, 148f), new Vector2(0f, 120f), classCol, "Band");
-            UiKit.Icon(band, heroArt, new Vector2(156f, 156f), new Vector2(-220f, 12f));
-            UiKit.Label(band, heroName + " · 本命觉醒", 24, Theme.Primary, new Vector2(48f, 30f), new Vector2(440f, 34f), TextAnchor.MiddleLeft, true, true);
-            UiKit.Label(band, "「" + ultName + "」", 38, Theme.Paper, new Vector2(40f, -18f), new Vector2(460f, 54f), TextAnchor.MiddleLeft, true, true);
+            var band = UiKit.InkCard(holder, new Vector2(702f, 152f), new Vector2(0f, 120f), classCol, "Band");
+            UiKit.Icon(band, heroArt, new Vector2(162f, 162f), new Vector2(-216f, 12f));
+            UiKit.Label(band, heroName + " · 本命觉醒", 25, Theme.Primary, new Vector2(48f, 32f), new Vector2(430f, 36f), TextAnchor.MiddleLeft, true, true);
+            UiKit.Label(band, "「" + ultName + "」", 40, Theme.Paper, new Vector2(40f, -18f), new Vector2(450f, 56f), TextAnchor.MiddleLeft, true, true);
 
             holder.gameObject.AddComponent<SimpleBurstFx>().Setup(Vector2.zero, 0.72f, 1.02f);
         }
