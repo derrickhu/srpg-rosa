@@ -397,7 +397,15 @@ namespace Wujin
             Vector2 sz = size ?? new Vector2(400f, 92f);
             var img = Icon(parent, "ui_plaque_winged", sz, pos);
             img.preserveAspect = false;
-            Label(img.transform, title, fontSize, Color.white, new Vector2(0f, 3f), new Vector2(sz.x - 104f, sz.y - 10f), TextAnchor.MiddleCenter, true, true);
+            float maxTextW = sz.x - 100f;
+            int fitFs = fontSize;
+            if (!string.IsNullOrEmpty(title))
+            {
+                int estFit = Mathf.FloorToInt(maxTextW / Mathf.Max(4f, title.Length * 0.94f));
+                fitFs = Mathf.Clamp(Mathf.Min(fontSize, estFit), 18, fontSize);
+            }
+            var lbl = Label(img.transform, title, fitFs, Color.white, new Vector2(0f, 3f), new Vector2(maxTextW, sz.y - 10f), TextAnchor.MiddleCenter, true, true);
+            lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
             return img.rectTransform;
         }
 
@@ -431,8 +439,14 @@ namespace Wujin
 
             float rightPad = showUpArrow ? 46f : 18f;
             int valFs = valText != null && valText.Length >= 8 ? 21 : 24;
-            var valLbl = Label(row, valText, valFs, valColor ?? Color.white, new Vector2(size.x * 0.5f - rightPad, 0f), new Vector2(Mathf.Max(160f, size.x - 168f), size.y), TextAnchor.MiddleRight, true, true);
+            var valLbl = Label(row, valText, valFs, valColor ?? Color.white, new Vector2(size.x * 0.5f - rightPad, 0f), new Vector2(Mathf.Max(160f, size.x - 168f), size.y), TextAnchor.MiddleRight, true, false);
             valLbl.rectTransform.pivot = new Vector2(1f, 0.5f);
+            var ol = valLbl.gameObject.AddComponent<Outline>();
+            ol.effectColor = Theme.Ink;
+            ol.effectDistance = new Vector2(1.7f, -1.7f);
+            var sh = valLbl.gameObject.AddComponent<Shadow>();
+            sh.effectColor = new Color(0.06f, 0.05f, 0.04f, 0.45f);
+            sh.effectDistance = new Vector2(0f, -1.6f);
 
             if (showUpArrow)
                 Icon(row, "ui_arrow_up", new Vector2(28f, 28f), new Vector2(size.x * 0.5f - 22f, 0f));
@@ -493,7 +507,7 @@ namespace Wujin
             rt.sizeDelta = size;
             rt.anchoredPosition = pos;
 
-            RawBox(rt, new Vector2(size.x * 0.88f, size.y * 0.90f), new Vector2(0f, -14f), new Color(0f, 0f, 0f, 0.50f), ArtCache.Rounded, "Shadow");
+            RawBox(rt, new Vector2(size.x * 1.04f, size.y * 0.98f), new Vector2(0f, -12f), new Color(0f, 0f, 0f, 0.52f), ArtCache.RadialGlow, "Shadow");
 
             var frame = Icon(rt, ArtCache.TarotKeyForRarity(modRarity1To3), size, Vector2.zero);
             frame.preserveAspect = false;
@@ -541,14 +555,16 @@ namespace Wujin
             Transform parent, Wujin.Sim.HeroRarity rarity, string heroArt,
             string classTag, string rightBadge, bool rightBadgeGreen,
             string nameLine, string subLine, float shardRatio,
-            Vector2 size, Vector2 pos, bool owned, bool redDot, Action onClick)
+            Vector2 size, Vector2 pos, bool owned, bool redDot, Action onClick,
+            string levelCornerTag = null)
         {
             var rt = MakeRect(parent, "HeroCard_" + heroArt);
             rt.sizeDelta = size;
             rt.anchoredPosition = pos;
 
             var bg = rt.gameObject.AddComponent<Image>();
-            bg.sprite = ArtCache.Get(ArtCache.HeroCardKeyForRarity(rarity)) ?? ArtCache.InkCard;
+            var cardSp = ArtCache.Get(ArtCache.HeroCardKeyForRarity(rarity));
+            bg.sprite = cardSp != null ? cardSp : ArtCache.InkCard;
             bg.preserveAspect = false;
             bg.color = owned ? Color.white : new Color(0.74f, 0.77f, 0.82f, 1f);
             bg.raycastTarget = onClick != null;
@@ -568,6 +584,12 @@ namespace Wujin
             {
                 var rTag = SlicedBox(rt, rightBadgeGreen ? "ui_9s_btn_green" : "ui_9s_dark_pill", new Vector2(74f, 28f), new Vector2(size.x * 0.24f, size.y * 0.36f), Color.white, "RightTag");
                 Label(rTag.transform, rightBadge, 16, Color.white, Vector2.zero, new Vector2(68f, 24f), TextAnchor.MiddleCenter, true, true);
+            }
+
+            if (!string.IsNullOrEmpty(levelCornerTag))
+            {
+                var lvTag = SlicedBox(rt, "ui_9s_dark_pill", new Vector2(68f, 26f), new Vector2(size.x * 0.24f, -size.y * 0.145f), Color.white, "LvTag");
+                Label(lvTag.transform, levelCornerTag, 15, Theme.Gold, Vector2.zero, new Vector2(62f, 22f), TextAnchor.MiddleCenter, true, true);
             }
 
             Label(rt, nameLine, 21, Theme.TextDark, new Vector2(0f, -size.y * 0.285f), new Vector2(size.x * 0.84f, 30f), TextAnchor.MiddleCenter, true, false);
@@ -853,27 +875,37 @@ namespace Wujin
         float _t;
         CanvasGroup _cg;
 
+        CanvasGroup EnsureCg()
+        {
+            if (_cg == null)
+            {
+                _cg = gameObject.GetComponent<CanvasGroup>();
+                if (_cg == null) _cg = gameObject.AddComponent<CanvasGroup>();
+            }
+            return _cg;
+        }
+
         public void Init(float delay)
         {
             _delay = delay;
-            _cg = gameObject.GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
-            _cg.alpha = 0f;
+            EnsureCg().alpha = 0f;
             transform.localScale = new Vector3(0.76f, 0.76f, 1f);
         }
 
         void Update()
         {
+            var cg = EnsureCg();
             _t += Time.unscaledDeltaTime;
             if (_t < _delay) return;
             float u = Mathf.Clamp01((_t - _delay) / 0.24f);
-            _cg.alpha = Mathf.Clamp01(u * 1.4f);
+            cg.alpha = Mathf.Clamp01(u * 1.4f);
             float overshoot = 1f + Mathf.Sin(u * Mathf.PI) * 0.06f * (1f - u * 0.5f);
             float sc = Mathf.Lerp(0.76f, 1f, u) * overshoot;
             transform.localScale = new Vector3(sc, sc, 1f);
             if (u >= 1f)
             {
                 transform.localScale = Vector3.one;
-                _cg.alpha = 1f;
+                cg.alpha = 1f;
                 Destroy(this);
             }
         }

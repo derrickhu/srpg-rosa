@@ -17,7 +17,16 @@ namespace Wujin
         const string SaveKey = "wujin_srpg_save_v2";
         const string BalanceResPath = "BalanceConfig";
 
-        public static SaveData S { get; private set; }
+        static SaveData _s;
+        public static SaveData S
+        {
+            get
+            {
+                if (_s == null) Load();
+                return _s;
+            }
+            private set => _s = value;
+        }
         public static event Action Changed;
 
         public static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();

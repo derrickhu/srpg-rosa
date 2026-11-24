@@ -28,10 +28,30 @@ namespace Wujin
             Instance = go.AddComponent<GameApp>();
         }
 
+        void OnEnable()
+        {
+            if (Instance == null) Instance = this;
+        }
+
         void Awake()
         {
+            Instance = this;
             Application.targetFrameRate = 60;
+#if UNITY_EDITOR
+            Application.runInBackground = true;
+#endif
             Input.multiTouchEnabled = false;
+
+            foreach (var oldListener in FindObjectsOfType<AudioListener>())
+            {
+                if (oldListener != null && oldListener.transform.root != transform)
+                    oldListener.enabled = false;
+            }
+            foreach (var oldCam in FindObjectsOfType<Camera>())
+            {
+                if (oldCam != null && oldCam.transform.root != transform && oldCam.targetTexture == null)
+                    oldCam.enabled = false;
+            }
 
             var camGo = new GameObject("MainCamera");
             camGo.transform.SetParent(transform, false);

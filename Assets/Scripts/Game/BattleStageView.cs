@@ -110,7 +110,10 @@ namespace Wujin
             _battle = SrpgMeta.CreateBattleForCurrentNode(s, Environment.TickCount);
             CacheBossArt();
             SrpgAudio.PlayBgm("deploy");
-            BuildChessboardScene(ch.BattleBg, Theme.Hex(ch.GroundHex), $"{ch.Name.Substring(0, Mathf.Min(3, ch.Name.Length))} · {node.Name}");
+            string shortNodeName = node.Name != null && node.Name.Contains("·")
+                ? node.Name.Split('·')[0].Trim()
+                : node.Name;
+            BuildChessboardScene(ch.BattleBg, Theme.Hex(ch.GroundHex), $"第{s.Run.Chapter}章 · {shortNodeName}");
         }
 
         void StartTrialBattle()
@@ -298,7 +301,7 @@ namespace Wujin
                         if (!string.IsNullOrEmpty(spec.Art))
                             UiKit.Icon(_terrainLayer, spec.Art, new Vector2(_cellSize * 0.90f, _cellSize * 0.90f), pos + new Vector2(0f, 3f));
                         bool hasUnitOnCell = _battle.UnitAt(cell) != null;
-                        if (!hasUnitOnCell && !string.IsNullOrEmpty(spec.Badge))
+                        if (_battle.Phase == BattlePhase.Deploy && !hasUnitOnCell && !string.IsNullOrEmpty(spec.Badge))
                         {
                             var badge = UiKit.SlicedBox(_terrainLayer, "ui_9s_dark_pill", new Vector2(76f, 25f), pos + new Vector2(0f, -_cellSize * 0.34f), Color.white, "Badge");
                             Color bCol = (tid == TerrainId.High || tid == TerrainId.Forest || tid == TerrainId.Blood || tid == TerrainId.Lever) ? Theme.Gold : Theme.WarnOnDark;
@@ -449,14 +452,14 @@ namespace Wujin
             UiKit.Clear(_bottomHud);
 
             // 顶栏已位于刘海+微信胶囊下方，全部元素收拢在 [-347, +349] 内，绝不裁切或被挡！
-            UiKit.BackCircleBtn(_topHud, new Vector2(-312f, 8f), ExitToHub, 70f);
-            UiKit.WingedPlaque(_topHud, _cachedTitle, new Vector2(-56f, 16f), new Vector2(384f, 80f), 25);
+            UiKit.BackCircleBtn(_topHud, new Vector2(-314f, 8f), ExitToHub, 68f);
+            UiKit.WingedPlaque(_topHud, _cachedTitle, new Vector2(-66f, 16f), new Vector2(360f, 78f), 25);
 
             string roundStr = _battle.Phase == BattlePhase.Deploy
                 ? $"战前布阵 ({_battle.DeployedPlayerCount()}/{_battle.Loadout.MaxDeploy}人)"
                 : (_mode == BattleMode.Endless ? $"第 {_endlessWave} 波 · 回合 {_battle.Round}" : $"第 {_battle.Round}/{SrpgBalance.Current.MaxBattleRounds} 回合");
-            var subPill = UiKit.SlicedBox(_topHud, "ui_9s_dark_pill", new Vector2(288f, 34f), new Vector2(-56f, -34f), Color.white, "PhasePill");
-            UiKit.Label(subPill.transform, roundStr, 18, Theme.Gold, Vector2.zero, new Vector2(272f, 30f), TextAnchor.MiddleCenter, true, true);
+            var subPill = UiKit.SlicedBox(_topHud, "ui_9s_dark_pill", new Vector2(276f, 34f), new Vector2(-66f, -34f), Color.white, "PhasePill");
+            UiKit.Label(subPill.transform, roundStr, 18, Theme.Gold, Vector2.zero, new Vector2(262f, 30f), TextAnchor.MiddleCenter, true, true);
 
             int spd = Profile.S.SpeedMode;
             UiKit.GlossyBtn(_topHud, $"x{spd}", new Vector2(76f, 56f), new Vector2(188f, 8f), BtnSkin.Blue, () =>
@@ -1361,7 +1364,8 @@ namespace Wujin
                 _selectedDeployHero = hook.Hero.Value;
                 if (hook.BoardCell.HasValue)
                 {
-                    var cg = hook.GetComponent<CanvasGroup>() ?? hook.gameObject.AddComponent<CanvasGroup>();
+                    var cg = hook.GetComponent<CanvasGroup>();
+                    if (cg == null) cg = hook.gameObject.AddComponent<CanvasGroup>();
                     cg.alpha = 0.36f;
                     _dragSourceDim = cg;
                 }
