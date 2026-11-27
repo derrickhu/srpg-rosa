@@ -13,8 +13,8 @@ PlayerSettings:
   targetDevice: 2
   useOnDemandResources: 0
   accelerometerFrequency: 60
-  companyName: RosaGames
-  productName: "\u65E0\u5C3D\u7EB9\u7AE0"
+  companyName: Luckygua
+  productName: srpg
   defaultCursor: {fileID: 0}
   cursorHotspot: {x: 0, y: 0}
   m_SplashScreenBackgroundColor: {r: 0.13725491, g: 0.12156863, b: 0.1254902, a: 1}
@@ -42,7 +42,7 @@ PlayerSettings:
     height: 1
   m_SplashScreenLogos: []
   m_VirtualRealitySplashScreen: {fileID: 0}
-  expectedBundleIdentifier: com.RosaGames.------------
+  expectedBundleIdentifier: com.Luckygua.srpg
   integrityHash: 
   m_HolographicTrackingLossScreen: {fileID: 0}
   defaultScreenWidth: 540
@@ -209,11 +209,11 @@ PlayerSettings:
   androidSupportedAspectRatio: 2
   androidMaxAspectRatio: 2.1
   applicationIdentifier:
-    Android: com.rosagames.wujinwenzhang
-    Lumin: com.rosagames.wujinwenzhang
-    Standalone: com.rosagames.wujinwenzhang
-    iPhone: com.rosagames.wujinwenzhang
-    tvOS: com.DefaultCompany.com.unity.template.mobile2D
+    Android: com.Luckygua.srpg
+    Lumin: com.Luckygua.srpg
+    Standalone: com.Luckygua.srpg
+    iPhone: com.Luckygua.srpg
+    tvOS: com.Luckygua.srpg
   buildNumber:
     Standalone: 0
     VisionOS: 0

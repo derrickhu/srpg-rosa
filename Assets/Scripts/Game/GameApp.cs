@@ -104,10 +104,17 @@ namespace Wujin
 
         public void EnterHub() => EnterHubAtTab(2, 0);
 
+        public void NotifyViewportChanged()
+        {
+            if (_hub != null) _hub.Rebuild();
+        }
+
         public void EnterHubAtTab(int tabIdx, int subIdx = 0)
         {
             if (_battleView != null) { Destroy(_battleView.gameObject); _battleView = null; }
             if (_hub != null) { Destroy(_hub.gameObject); _hub = null; }
+            UiKit.Clear(UiKit.ModalRoot);
+            UiKit.Clear(UiKit.Root);
             _hub = HubScreen.Open(UiKit.Root, EnterCampaignBattle, EnterTrialBattle);
             if (tabIdx != 2 || subIdx != 0)
                 _hub.JumpToTab(tabIdx, subIdx);
@@ -117,6 +124,8 @@ namespace Wujin
         {
             if (_hub != null) { Destroy(_hub.gameObject); _hub = null; }
             if (_battleView != null) { Destroy(_battleView.gameObject); _battleView = null; }
+            UiKit.Clear(UiKit.ModalRoot);
+            UiKit.Clear(UiKit.Root);
             _battleView = BattleStageView.OpenCampaign(UiKit.Root, EnterHub);
         }
 
@@ -124,6 +133,8 @@ namespace Wujin
         {
             if (_hub != null) { Destroy(_hub.gameObject); _hub = null; }
             if (_battleView != null) { Destroy(_battleView.gameObject); _battleView = null; }
+            UiKit.Clear(UiKit.ModalRoot);
+            UiKit.Clear(UiKit.Root);
             _battleView = BattleStageView.OpenTrial(UiKit.Root, mode, EnterHub);
         }
     }

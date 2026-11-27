@@ -71,7 +71,7 @@ namespace Wujin
             // --- 2. 等级与碎片进度横条 ---
             int needShard = owned ? SrpgMeta.ShardNeedForNextStar(star) : 10;
             UiKit.Label(body, owned ? $"<color=#28B846>{star}星</color>  Lv.{lv}/30   (移动{hd.BaseMov} · 射程{hd.BaseRng})" : "集齐 10 枚英雄纹章碎片即可招募", 21, Theme.TextDark, new Vector2(-86f, topY - 24f), new Vector2(468f, 32f), TextAnchor.MiddleLeft, true, false);
-            UiKit.Label(body, star >= 5 ? "已满星" : $"{s.HeroShards[idx]}/{needShard}", 22, Color.white, new Vector2(252f, topY - 24f), new Vector2(140f, 32f), TextAnchor.MiddleRight, true, true);
+            UiKit.Label(body, star >= 5 ? "已满星" : $"{s.HeroShards[idx]}/{needShard}", 21, Theme.TextBrown, new Vector2(252f, topY - 24f), new Vector2(140f, 32f), TextAnchor.MiddleRight, true, false);
             float shRatio = star >= 5 ? 1f : Mathf.Clamp01(s.HeroShards[idx] / (float)Mathf.Max(1, needShard));
             UiKit.ProgressBar(body, new Vector2(648f, 24f), new Vector2(0f, topY - 56f), shRatio, Theme.StatCyan);
 
@@ -98,7 +98,7 @@ namespace Wujin
             UiKit.StatRow(rightCol, "ui_stat_atk", "攻击", nxtAtk.ToString(), new Vector2(280f, 42f), new Vector2(0f, 38f), Theme.StatGreen, nxtAtk > curAtk);
             UiKit.StatRow(rightCol, "ui_stat_def", "护甲", (hd.BaseDef + (nxtStar > star ? 4 : 1)).ToString(), new Vector2(280f, 42f), new Vector2(0f, -8f), Theme.StatGreen, true);
             UiKit.StatRow(rightCol, "ui_stat_hp", "生命", nxtHp.ToString(), new Vector2(280f, 42f), new Vector2(0f, -54f), Theme.StatGreen, nxtHp > curHp);
-            UiKit.StatRow(rightCol, "ui_stat_spd", "速度", hd.BaseSpd.ToString(), new Vector2(280f, 42f), new Vector2(0f, -100f), Color.white);
+            UiKit.StatRow(rightCol, "ui_stat_spd", "速度", hd.BaseSpd.ToString(), new Vector2(280f, 42f), new Vector2(0f, -100f), Theme.TextDark);
 
             UiKit.Icon(body, "ui_chevron_double", new Vector2(56f, 42f), new Vector2(0f, colY + 90f));
 
@@ -204,9 +204,9 @@ namespace Wujin
             UiKit.SectionBanner(card, "基础与锻造属性", new Vector2(576f, 44f), new Vector2(0f, 154f), false, 22);
             float mainPct = hasEq ? eq.MainPct * 100f : 0f;
             float forgePct = lv * 2.5f;
-            UiKit.StatRow(card, "ui_stat_atk", "装备主属性", $"+{mainPct:0.1}%", new Vector2(572f, 48f), new Vector2(0f, 94f), Color.white);
+            UiKit.StatRow(card, "ui_stat_atk", "装备主属性", $"+{mainPct:0.1}%", new Vector2(572f, 48f), new Vector2(0f, 94f), Theme.TextDark);
             UiKit.StatRow(card, "ui_stat_def", "槽位锻造增幅", $"+{forgePct:0.1}%", new Vector2(572f, 48f), new Vector2(0f, 38f), Theme.StatGreen);
-            UiKit.StatRow(card, "ui_stat_hp", "强化等级上限", $"Lv.{lv} / {cap}", new Vector2(572f, 48f), new Vector2(0f, -18f), Color.white);
+            UiKit.StatRow(card, "ui_stat_hp", "强化等级上限", $"Lv.{lv} / {cap}", new Vector2(572f, 48f), new Vector2(0f, -18f), Theme.TextDark);
 
             UiKit.SectionBanner(card, "战棋特殊词条", new Vector2(576f, 44f), new Vector2(0f, -88f), true, 22);
             string subStr = hasEq ? SrpgMeta.SealStatText((SealStat)eq.SubKind, eq.SubVal) : "开启战备秘匣穿戴装备后激活专属词条";
@@ -275,11 +275,12 @@ namespace Wujin
                     var hd = SrpgCatalog.Hero(r.Hero);
                     float cx = -252f + (i % 5) * 126f;
                     float cy = 136f - (i / 5) * 198f;
-                    var cardImg = UiKit.Icon(body, ArtCache.HeroCardKeyForRarity(hd.Rarity), new Vector2(120f, 162f), new Vector2(cx, cy));
-                    cardImg.preserveAspect = false;
-                    UiKit.Icon(cardImg.transform, hd.Art, new Vector2(78f, 78f), new Vector2(0f, 20f));
+                    var miniCard = UiKit.TaskCard(body, new Vector2(118f, 168f), new Vector2(cx, cy), "Pull_" + i);
+                    UiKit.RawBox(miniCard, new Vector2(104f, 96f), new Vector2(0f, 26f), Theme.RaritySoftBg(hd.Rarity), ArtCache.Rounded, "Win");
+                    UiKit.RawBox(miniCard, new Vector2(96f, 5f), new Vector2(0f, 70f), Theme.RarityColor(hd.Rarity), ArtCache.Rounded, "Bar");
+                    UiKit.Icon(miniCard, hd.Art, new Vector2(78f, 78f), new Vector2(0f, 22f));
                     string sub = r.IsNew ? "<color=#16A34A>新英雄!</color>" : $"+{r.ShardsConverted}片";
-                    UiKit.Label(cardImg.transform, $"{hd.Name}\n<size=15>{sub}</size>", 17, Theme.TextDark, new Vector2(0f, -52f), new Vector2(108f, 42f), TextAnchor.MiddleCenter, true, false);
+                    UiKit.Label(miniCard, $"{hd.Name}\n<size=15>{sub}</size>", 17, Theme.TextDark, new Vector2(0f, -50f), new Vector2(108f, 44f), TextAnchor.MiddleCenter, true, false);
                 }
             }
 

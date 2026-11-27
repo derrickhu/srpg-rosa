@@ -17,7 +17,6 @@ namespace Wujin
     public sealed class BattleStageView : MonoBehaviour
     {
         RectTransform _root;
-        RectTransform _boardFrame;
         RectTransform _boardRect;
         RectTransform _gridLayer, _terrainLayer, _overlayLayer, _unitLayer, _fxLayer;
         RectTransform _topHud, _bottomHud, _potionBar, _ctbBar;
@@ -191,36 +190,32 @@ namespace Wujin
             }
         }
 
-        // ==================== 分层立体战棋沙盘底座与阶段 HUD ====================
+        // ==================== 整张无缝手绘战场地图与清爽扁平战术台 HUD ====================
 
         void BuildChapterBackdrop(ChapterDef ch)
         {
-            UiKit.CoverBg(_root, ch.BattleBg, Theme.Hex(ch.GroundHex), edgeVignetteAlpha: 0.72f, topShadeAlpha: 0.65f);
+            UiKit.CoverBg(_root, ch.BattleBg, Theme.Hex(ch.GroundHex), edgeVignetteAlpha: 0.14f, topShadeAlpha: 0.26f, bottomInset: 0f);
         }
 
         void BuildChessboardScene(string bgArt, Color groundFallback, string headerTitle)
         {
-            // 1. 远景层：调色柔化后的自然环境底图 + 暗角景深遮罩
-            UiKit.CoverBg(_root, bgArt, groundFallback, edgeVignetteAlpha: 0.74f, topShadeAlpha: 0.70f);
-
             float topPad = UiKit.SafeTopPad();
             float botPad = UiKit.SafeBottomPad();
-            float topHudH = 118f;
-            float deployHudH = 330f;
+            float topHudH = 98f;
+            float deployHudH = 324f;
+
+            // 1. 整张无缝手绘地图（对齐底栏上方战场视窗，完整呈现原画四周树冠/城墙边界，零裁切零方格！）
+            UiKit.CoverBg(_root, bgArt, groundFallback, edgeVignetteAlpha: 0.10f, topShadeAlpha: 0.22f, bottomInset: (deployHudH + botPad) * 0.72f);
 
             float topUsed = topPad + topHudH;
             float botUsed = deployHudH + botPad;
-            float availH = Mathf.Clamp(UiKit.CanvasHeight - topUsed - botUsed - 54f, 560f, 840f);
-            float availW = 648f; // 预留左右 51px 给黄铜橡木沙盘外框与安全边距
+            float availH = Mathf.Clamp(UiKit.CanvasHeight - topUsed - botUsed - 32f, 520f, 880f);
+            float availW = 660f;
 
             _cellSize = Mathf.Floor(Mathf.Min(availW / _battle.Width, availH / _battle.Height));
             float bw = _cellSize * _battle.Width;
             float bh = _cellSize * _battle.Height;
-            _boardBasePos = new Vector2(0f, (botUsed - topUsed) * 0.5f + 4f);
-
-            // 2. 中景沙盘底座层：投影 + 手绘黄铜铆钉橡木沙盘外框（彻底让战棋棋盘从草地背景中独立浮起！）
-            UiKit.RawBox(_root, new Vector2(bw + 66f, bh + 70f), _boardBasePos + new Vector2(0f, -12f), new Color(0f, 0f, 0f, 0.56f), ArtCache.Rounded, "BoardDropShadow");
-            _boardFrame = UiKit.SlicedBox(_root, "ui_9s_board_frame", new Vector2(bw + 48f, bh + 50f), _boardBasePos, Color.white, "ChessboardFrame").rectTransform;
+            _boardBasePos = new Vector2(0f, (botUsed - topUsed) * 0.5f + 10f);
 
             _boardRect = UiKit.MakeRect(_root, "Chessboard");
             _boardRect.sizeDelta = new Vector2(bw, bh);
@@ -238,7 +233,7 @@ namespace Wujin
             _fxLayer = UiKit.MakeRect(_boardRect, "Vfx");
             UiKit.Stretch(_fxLayer);
 
-            // 3. 前景 HUD 层（严格避开刘海/胶囊与底部小黑条）
+            // 2. 前景扁平 HUD 层（严格避开刘海/胶囊与底部小黑条）
             _topHud = UiKit.MakeRect(_root, "TopHud");
             _topHud.anchorMin = new Vector2(0f, 1f);
             _topHud.anchorMax = new Vector2(1f, 1f);
@@ -274,6 +269,19 @@ namespace Wujin
             if (!string.IsNullOrEmpty(_inspectedEnemyUid))
                 threatSet = new HashSet<Cell>(_battle.GetEnemyThreatCells(_inspectedEnemyUid));
 
+            // 战前布阵阶段：仅用一整块极轻柔的半透明圆角区标示底部可上阵范围，彻底告别满屏方格！
+            if (_battle.Phase == BattlePhase.Deploy)
+            {
+                float bw = _cellSize * _battle.Width;
+                float bh = _cellSize * _battle.Height;
+                float depH = _cellSize * _battle.DeployRows;
+                float depY = -bh * 0.5f + depH * 0.5f;
+                var depZone = UiKit.RawBox(_gridLayer, new Vector2(bw - 4f, depH - 4f), new Vector2(0f, depY), Color.white, ArtCache.DeployZoneCell, "DeployZoneOutline");
+                depZone.type = Image.Type.Sliced;
+                var zLbl = UiKit.Label(depZone.transform, "我方布阵区", 15, new Color(1f, 1f, 0.94f, 0.78f), new Vector2(-bw * 0.5f + 56f, depH * 0.5f - 18f), new Vector2(96f, 22f), TextAnchor.MiddleLeft, true, true);
+                zLbl.rectTransform.pivot = new Vector2(0f, 0.5f);
+            }
+
             for (int y = 0; y < _battle.Height; y++)
             {
                 for (int x = 0; x < _battle.Width; x++)
@@ -281,31 +289,40 @@ namespace Wujin
                     var cell = new Cell(x, y);
                     Vector2 pos = CellToPos(cell);
 
-                    // 使用实体高质感战棋格贴图替代原先糊在绿草地上的半透明色块！
-                    bool isDeploy = _battle.Phase == BattlePhase.Deploy && _battle.IsDeployCell(cell);
-                    string tileKey = isDeploy
-                        ? "ui_tile_deploy"
-                        : (((x + y) % 2 == 0) ? "ui_tile_light" : "ui_tile_dark");
-                    var tile = UiKit.SlicedBox(_gridLayer, tileKey, new Vector2(_cellSize - 2f, _cellSize - 2f), pos, Color.white, $"C_{x}_{y}");
+                    // 平地格不绘制任何可见方格，仅在布阵阶段挂载全透明点击热区
+                    if (_battle.Phase == BattlePhase.Deploy)
+                    {
+                        var hitRt = UiKit.MakeRect(_gridLayer, $"Hit_{x}_{y}");
+                        hitRt.sizeDelta = new Vector2(_cellSize, _cellSize);
+                        hitRt.anchoredPosition = pos;
+                        var captured = cell;
+                        UiKit.TapArea(hitRt, () => OnCellClicked(captured), "");
 
-                    var captured = cell;
-                    UiKit.TapArea(tile.rectTransform, () => OnCellClicked(captured), "");
+                        if (_selectedTicketKind.HasValue)
+                        {
+                            var tk = _selectedTicketKind.Value;
+                            bool okPlain = _battle.GetTerrain(cell) == TerrainId.Plain && y < _battle.Height - 1
+                                && (SrpgCatalog.Terrain(tk).Passable || _battle.UnitAt(cell) == null);
+                            if (okPlain)
+                                UiKit.RawBox(_overlayLayer, new Vector2(16f, 16f), pos, Theme.Gold.WithA(0.65f), ArtCache.Circle, "TicketHint");
+                        }
+                    }
 
                     if (threatSet != null && threatSet.Contains(cell))
-                        UiKit.RawBox(_overlayLayer, new Vector2(_cellSize - 6f, _cellSize - 6f), pos, Theme.ThreatFill, ArtCache.Rounded, "Threat");
+                        UiKit.RawBox(_overlayLayer, new Vector2(_cellSize - 8f, _cellSize - 8f), pos, Theme.ThreatFill, ArtCache.Rounded, "Threat");
 
                     var tid = _battle.GetTerrain(cell);
                     if (tid != TerrainId.Plain)
                     {
                         var spec = SrpgCatalog.Terrain(tid);
                         if (!string.IsNullOrEmpty(spec.Art))
-                            UiKit.Icon(_terrainLayer, spec.Art, new Vector2(_cellSize * 0.90f, _cellSize * 0.90f), pos + new Vector2(0f, 3f));
+                            UiKit.Icon(_terrainLayer, spec.Art, new Vector2(_cellSize * 0.92f, _cellSize * 0.92f), pos + new Vector2(0f, 3f));
                         bool hasUnitOnCell = _battle.UnitAt(cell) != null;
                         if (_battle.Phase == BattlePhase.Deploy && !hasUnitOnCell && !string.IsNullOrEmpty(spec.Badge))
                         {
-                            var badge = UiKit.SlicedBox(_terrainLayer, "ui_9s_dark_pill", new Vector2(76f, 25f), pos + new Vector2(0f, -_cellSize * 0.34f), Color.white, "Badge");
+                            var badge = UiKit.SlicedBox(_terrainLayer, "ui_9s_dark_pill", new Vector2(74f, 24f), pos + new Vector2(0f, -_cellSize * 0.34f), Color.white, "Badge");
                             Color bCol = (tid == TerrainId.High || tid == TerrainId.Forest || tid == TerrainId.Blood || tid == TerrainId.Lever) ? Theme.Gold : Theme.WarnOnDark;
-                            UiKit.Label(badge.transform, spec.Badge, 15, bCol, Vector2.zero, new Vector2(72f, 22f), TextAnchor.MiddleCenter, true, true);
+                            UiKit.Label(badge.transform, spec.Badge, 14, bCol, Vector2.zero, new Vector2(70f, 20f), TextAnchor.MiddleCenter, true, true);
                         }
                     }
                 }
@@ -317,9 +334,9 @@ namespace Wujin
                 var links = _battle.GetCounterPreviewLinks();
                 foreach (var lk in links)
                 {
-                    Vector2 p = CellToPos(lk.Ally.Pos) + new Vector2(0f, _cellSize * 0.64f);
-                    var tag = UiKit.SlicedBox(_fxLayer, lk.Advantage ? "ui_9s_btn_green" : "ui_9s_btn_red", new Vector2(68f, 26f), p, Color.white, "Cnt");
-                    UiKit.Label(tag.transform, lk.Advantage ? "克制↑" : "被克↓", 15, Color.white, Vector2.zero, new Vector2(62f, 22f), TextAnchor.MiddleCenter, true, true);
+                    Vector2 p = CellToPos(lk.Ally.Pos) + new Vector2(0f, _cellSize * 0.62f);
+                    var tag = UiKit.SlicedBox(_fxLayer, lk.Advantage ? "ui_9s_btn_green" : "ui_9s_btn_red", new Vector2(66f, 25f), p, Color.white, "Cnt");
+                    UiKit.Label(tag.transform, lk.Advantage ? "克制↑" : "被克↓", 14, Color.white, Vector2.zero, new Vector2(60f, 20f), TextAnchor.MiddleCenter, true, true);
                 }
             }
         }
@@ -451,32 +468,31 @@ namespace Wujin
             UiKit.Clear(_topHud);
             UiKit.Clear(_bottomHud);
 
-            // 顶栏已位于刘海+微信胶囊下方，全部元素收拢在 [-347, +349] 内，绝不裁切或被挡！
-            UiKit.BackCircleBtn(_topHud, new Vector2(-314f, 8f), ExitToHub, 68f);
-            UiKit.WingedPlaque(_topHud, _cachedTitle, new Vector2(-66f, 16f), new Vector2(360f, 78f), 25);
+            UiKit.BackCircleBtn(_topHud, new Vector2(-316f, 10f), ExitToHub, 60f);
+            UiKit.WingedPlaque(_topHud, _cachedTitle, new Vector2(-72f, 16f), new Vector2(360f, 56f), 24);
 
             string roundStr = _battle.Phase == BattlePhase.Deploy
                 ? $"战前布阵 ({_battle.DeployedPlayerCount()}/{_battle.Loadout.MaxDeploy}人)"
                 : (_mode == BattleMode.Endless ? $"第 {_endlessWave} 波 · 回合 {_battle.Round}" : $"第 {_battle.Round}/{SrpgBalance.Current.MaxBattleRounds} 回合");
-            var subPill = UiKit.SlicedBox(_topHud, "ui_9s_dark_pill", new Vector2(276f, 34f), new Vector2(-66f, -34f), Color.white, "PhasePill");
-            UiKit.Label(subPill.transform, roundStr, 18, Theme.Gold, Vector2.zero, new Vector2(262f, 30f), TextAnchor.MiddleCenter, true, true);
+            var subPill = UiKit.SlicedBox(_topHud, "ui_9s_dark_pill", new Vector2(252f, 30f), new Vector2(-72f, -26f), Color.white, "PhasePill");
+            UiKit.Label(subPill.transform, roundStr, 17, Theme.Gold, Vector2.zero, new Vector2(240f, 26f), TextAnchor.MiddleCenter, true, true);
 
             int spd = Profile.S.SpeedMode;
-            UiKit.GlossyBtn(_topHud, $"x{spd}", new Vector2(76f, 56f), new Vector2(188f, 8f), BtnSkin.Blue, () =>
+            UiKit.GlossyBtn(_topHud, $"x{spd}", new Vector2(74f, 52f), new Vector2(186f, 10f), BtnSkin.Blue, () =>
             {
                 Profile.S.SpeedMode = Profile.S.SpeedMode >= 3 ? 1 : Profile.S.SpeedMode + 1;
                 Profile.Save();
                 RefreshHudForPhase(null);
-            }, 24);
+            }, 23);
 
             bool autoU = Profile.S.AutoUlt == 1;
-            UiKit.GlossyBtn(_topHud, autoU ? "自动奥义" : "手动奥义", new Vector2(114f, 56f), new Vector2(292f, 8f), autoU ? BtnSkin.Green : BtnSkin.Gray, () =>
+            UiKit.GlossyBtn(_topHud, autoU ? "自动奥义" : "手动奥义", new Vector2(114f, 52f), new Vector2(290f, 10f), autoU ? BtnSkin.Green : BtnSkin.Gray, () =>
             {
                 Profile.S.AutoUlt = Profile.S.AutoUlt == 1 ? 0 : 1;
                 _battle.AutoUlt = Profile.S.AutoUlt == 1;
                 Profile.Save();
                 RefreshHudForPhase(null);
-            }, 19);
+            }, 18);
 
             float botPad = UiKit.SafeBottomPad();
             if (_battle.Phase == BattlePhase.Deploy)
@@ -487,17 +503,13 @@ namespace Wujin
 
         void BuildDeployBottomHud(float botPad)
         {
-            float trayH = 330f + botPad;
+            float trayH = 336f + botPad;
             var tray = UiKit.SlicedBox(_bottomHud, "ui_9s_tray_stone", new Vector2(750f, trayH), Vector2.zero, Color.white, "DeployTray").rectTransform;
-
-            var topShadow = UiKit.RawBox(tray, new Vector2(750f, 34f), new Vector2(0f, trayH * 0.5f + 15f), new Color(0.04f, 0.06f, 0.05f, 0.62f), ArtCache.BottomGradient, "TrayShadow");
-            topShadow.type = Image.Type.Simple;
-
             float baseY = botPad * 0.5f;
 
-            // 1. 地形改造券工具带（宽度 702，严格对齐安全边距 [-351, +351]，彻底消除左侧“形券”被切问题！）
-            var ticketBar = UiKit.SlicedBox(tray, "ui_9s_dark_pill", new Vector2(702f, 62f), new Vector2(0f, baseY + 124f), Color.white, "TicketBar").rectTransform;
-            var tLbl = UiKit.Label(ticketBar, "地形", 20, Theme.Gold, new Vector2(-330f, 0f), new Vector2(64f, 44f), TextAnchor.MiddleLeft, true, true);
+            // 1. 顶部灰钢蓝扁平结构分隔带（自然绿色场景 -> 灰钢蓝冷调条 -> 暖米白卡片，色彩层次分明！）
+            var ticketBar = UiKit.SlicedBox(tray, "ui_9s_metal_bar", new Vector2(750f, 60f), new Vector2(0f, trayH * 0.5f - 30f), Color.white, "TicketBar").rectTransform;
+            var tLbl = UiKit.Label(ticketBar, "地形", 20, Color.white, new Vector2(-334f, 0f), new Vector2(64f, 44f), TextAnchor.MiddleLeft, true, true);
             tLbl.rectTransform.pivot = new Vector2(0f, 0.5f);
 
             TerrainId[] showTers = { TerrainId.High, TerrainId.Forest, TerrainId.Wall, TerrainId.Blood };
@@ -507,12 +519,13 @@ namespace Wujin
                 int cnt = _battle.TicketsLeft[(int)tk];
                 bool sel = _selectedTicketKind == tk;
                 BtnSkin sk = sel ? BtnSkin.Yellow : (cnt > 0 ? BtnSkin.Blue : BtnSkin.Gray);
-                var tBtn = UiKit.GlossyBtn(ticketBar, $"{SrpgCatalog.Terrain(tk).Name}×{cnt}", new Vector2(114f, 48f), new Vector2(-212f + i * 118f, 0f), sk, () =>
+                var tBtn = UiKit.GlossyBtn(ticketBar, $"{SrpgCatalog.Terrain(tk).Name}×{cnt}", new Vector2(114f, 44f), new Vector2(-214f + i * 118f, 0f), sk, () =>
                 {
                     if (cnt <= 0) { UiKit.Toast("可在行商营地购买或点右侧免费领高地券"); return; }
                     _selectedTicketKind = _selectedTicketKind == tk ? (TerrainId?)null : tk;
+                    RefreshBoardStaticLayers();
                     RefreshHudForPhase(null);
-                }, 18);
+                }, 17);
                 if (cnt > 0)
                 {
                     var spec = SrpgCatalog.Terrain(tk);
@@ -520,27 +533,28 @@ namespace Wujin
                 }
             }
 
-            UiKit.GlossyBtn(ticketBar, "+高地券", new Vector2(118f, 48f), new Vector2(278f, 0f), BtnSkin.Green, () =>
+            UiKit.GlossyBtn(ticketBar, "+高地券", new Vector2(118f, 44f), new Vector2(280f, 0f), BtnSkin.Green, () =>
             {
                 Profile.WatchRewardedAd("deploy_ticket", () =>
                 {
                     _battle.GrantBonusTicket(TerrainId.High, 1);
                     _selectedTicketKind = TerrainId.High;
-                    UiKit.Toast("获得高地券×1！拖入棋盘平地即可铺设");
+                    UiKit.Toast("获得高地券×1！拖入地图平地即可铺设");
+                    RefreshBoardStaticLayers();
                     RefreshHudForPhase(null);
                 });
-            }, 18);
+            }, 17);
 
-            // 2. 羊皮纸出战英雄手牌栏（放大英雄槽位至 102px，提示语放大至 18px）
+            // 2. 扁平暖米白出战英雄手牌栏
             var bench = UiKit.ParchmentCard(tray, new Vector2(702f, 152f), new Vector2(0f, baseY + 10f), "HeroBench");
-            UiKit.Label(bench, "按住英雄或地形拖入棋盘 · 拖到友军处互换", 18, Theme.TextBrown, new Vector2(0f, 56f), new Vector2(668f, 26f), TextAnchor.MiddleCenter, true, false);
+            UiKit.Label(bench, "按住英雄或地形拖入地图 · 拖到友军处互换", 18, Theme.TextBrown, new Vector2(0f, 54f), new Vector2(668f, 26f), TextAnchor.MiddleCenter, true, false);
 
             var owned = new List<HeroId>();
             for (int i = 0; i < SrpgCatalog.HeroCount; i++)
                 if (Profile.S.HeroStar[i] > 0) owned.Add((HeroId)i);
 
             int showCount = Mathf.Min(6, owned.Count);
-            float step = showCount >= 6 ? 110f : 118f;
+            float step = showCount >= 6 ? 112f : 122f;
             float startX = -(showCount - 1) * step * 0.5f;
             for (int i = 0; i < showCount; i++)
             {
@@ -552,7 +566,7 @@ namespace Wujin
 
                 var capH = hid;
                 int rar = sel ? 5 : Theme.HeroRarityTier(hdef.Rarity);
-                float slotSz = sel ? 104f : 98f;
+                float slotSz = sel ? 102f : 96f;
                 var slotRt = UiKit.RaritySlot(
                     bench,
                     rar,
@@ -565,23 +579,24 @@ namespace Wujin
                     {
                         _selectedTicketKind = null;
                         _selectedDeployHero = capH;
+                        RefreshBoardStaticLayers();
                         RefreshHudForPhase(null);
                     });
                 UiKit.Icon(slotRt, hdef.Art, new Vector2(slotSz * 0.74f, slotSz * 0.74f), new Vector2(0f, 8f));
                 if (deployed)
                 {
-                    var depTag = UiKit.SlicedBox(slotRt, "ui_9s_btn_green", new Vector2(54f, 24f), new Vector2(-slotSz * 0.5f + 30f, slotSz * 0.5f - 14f), Color.white, "DepTag");
-                    UiKit.Label(depTag.transform, "已上", 14, Color.white, Vector2.zero, new Vector2(50f, 20f), TextAnchor.MiddleCenter, true, true);
+                    var depTag = UiKit.SlicedBox(slotRt, "ui_9s_btn_green", new Vector2(52f, 22f), new Vector2(-slotSz * 0.5f + 29f, slotSz * 0.5f - 13f), Color.white, "DepTag");
+                    UiKit.Label(depTag.transform, "已上", 13, Color.white, Vector2.zero, new Vector2(48f, 18f), TextAnchor.MiddleCenter, true, true);
                 }
-                var nameBar = UiKit.SlicedBox(slotRt, "ui_9s_dark_pill", new Vector2(slotSz - 6f, 24f), new Vector2(0f, -slotSz * 0.5f + 13f), Color.white, "NameStrip");
-                UiKit.Label(nameBar.transform, $"{hdef.Name}★{Profile.S.HeroStar[(int)hid]}", 15, Color.white, Vector2.zero, new Vector2(slotSz - 10f, 22f), TextAnchor.MiddleCenter, true, true);
+                var nameBar = UiKit.SlicedBox(slotRt, "ui_9s_card_pill", new Vector2(slotSz - 8f, 22f), new Vector2(0f, -slotSz * 0.5f + 13f), Color.white, "NameStrip");
+                UiKit.Label(nameBar.transform, $"{hdef.Name}★{Profile.S.HeroStar[(int)hid]}", 14, Color.white, Vector2.zero, new Vector2(slotSz - 12f, 20f), TextAnchor.MiddleCenter, true, false);
 
                 slotRt.gameObject.AddComponent<DeployDragHook>().BindHero(
                     this, capH, deployed ? (Cell?)onBoardUnit.Pos : null, hdef.Art, hdef.Name);
             }
 
-            // 3. 推荐布阵 & 开始战斗大按钮（严格收在 [-348, +348] 内）
-            UiKit.GlossyBtn(tray, "推荐布阵", new Vector2(226f, 78f), new Vector2(-236f, baseY - 112f), BtnSkin.Blue, () =>
+            // 3. 扁平清爽双操作按钮
+            UiKit.GlossyBtn(tray, "推荐布阵", new Vector2(226f, 76f), new Vector2(-236f, baseY - 114f), BtnSkin.Blue, () =>
             {
                 _battle.AutoDeployOptimal();
                 RefreshBoardStaticLayers();
@@ -589,20 +604,20 @@ namespace Wujin
                 RefreshHudForPhase(null);
             }, 26);
 
-            UiKit.GlossyBtn(tray, "开始战斗 ▶", new Vector2(452f, 80f), new Vector2(122f, baseY - 112f), BtnSkin.Yellow, BeginCombatClicked, 30);
+            UiKit.GlossyBtn(tray, "开始战斗 ▶", new Vector2(452f, 78f), new Vector2(122f, baseY - 114f), BtnSkin.Yellow, BeginCombatClicked, 29);
         }
 
         void BuildCombatBottomHud(float botPad)
         {
             if (_potionBar != null) Destroy(_potionBar.gameObject);
-            _potionBar = UiKit.SlicedBox(_root, "ui_9s_dark_pill", new Vector2(106f, 324f), new Vector2(296f, _boardBasePos.y + 40f), Color.white, "PotionBelt").rectTransform;
-            UiKit.Label(_potionBar, "秘药", 19, Theme.Gold, new Vector2(0f, 138f), new Vector2(92f, 28f), TextAnchor.MiddleCenter, true, true);
+            _potionBar = UiKit.SlicedBox(_root, "ui_9s_dark_pill", new Vector2(102f, 314f), new Vector2(298f, _boardBasePos.y + 40f), Color.white, "PotionBelt").rectTransform;
+            UiKit.Label(_potionBar, "秘药", 18, Theme.Gold, new Vector2(0f, 134f), new Vector2(88f, 26f), TextAnchor.MiddleCenter, true, true);
             for (int i = 0; i < 4; i++)
             {
                 var pid = (PotionId)i;
                 var pdef = SrpgCatalog.Potion(pid);
                 int cnt = _battle.PotionsLeft[i];
-                UiKit.GlossyBtn(_potionBar, $"{pdef.Name.Substring(0, 2)}×{cnt}", new Vector2(90f, 58f), new Vector2(0f, 82f - i * 68f), cnt > 0 ? BtnSkin.Mint : BtnSkin.Gray, () =>
+                UiKit.GlossyBtn(_potionBar, $"{pdef.Name.Substring(0, 2)}×{cnt}", new Vector2(86f, 54f), new Vector2(0f, 80f - i * 66f), cnt > 0 ? BtnSkin.Mint : BtnSkin.Gray, () =>
                 {
                     if (_battle.TryUsePotion(pid))
                     {
@@ -613,14 +628,18 @@ namespace Wujin
                         RefreshCombatDynamicHud();
                     }
                     else UiKit.Toast("该战术秘药已耗尽，可在行商营地补充");
-                }, 17);
+                }, 16);
             }
 
-            float trayH = 264f + botPad;
-            var tray = UiKit.SlicedBox(_bottomHud, "ui_9s_tray_stone", new Vector2(750f, trayH), new Vector2(0f, -33f), Color.white, "CombatTray").rectTransform;
+            float trayH = 256f + botPad;
+            var tray = UiKit.SlicedBox(_bottomHud, "ui_9s_tray_stone", new Vector2(750f, trayH), new Vector2(0f, -40f), Color.white, "CombatTray").rectTransform;
             float baseY = botPad * 0.5f;
 
-            var ultCard = UiKit.ParchmentCard(tray, new Vector2(702f, 148f), new Vector2(0f, baseY + 46f), "UltStrip");
+            // 顶部灰钢蓝行动序条 + 下方暖米白奥义手牌卡
+            _ctbBar = UiKit.SlicedBox(tray, "ui_9s_metal_bar", new Vector2(750f, 64f), new Vector2(0f, trayH * 0.5f - 32f), Color.white, "CtbQueue").rectTransform;
+            RefreshCtbQueueBar();
+
+            var ultCard = UiKit.ParchmentCard(tray, new Vector2(702f, 152f), new Vector2(0f, baseY - 26f), "UltStrip");
             UiKit.Label(ultCard, "点敌军挂【集火】 · 满100%点英雄放【觉醒奥义】", 18, Theme.TextBrown, new Vector2(0f, 54f), new Vector2(668f, 26f), TextAnchor.MiddleCenter, true, false);
 
             var players = _battle.Units.FindAll(u => u.IsHero);
@@ -636,7 +655,7 @@ namespace Wujin
                     ultCard,
                     rar,
                     u.Art,
-                    new Vector2(ready ? 102f : 94f, ready ? 98f : 90f),
+                    new Vector2(ready ? 100f : 92f, ready ? 96f : 88f),
                     new Vector2(sx + i * 116f, -12f),
                     sub,
                     null,
@@ -644,9 +663,6 @@ namespace Wujin
                     grayOut: !u.Alive,
                     redDot: ready);
             }
-
-            _ctbBar = UiKit.SlicedBox(tray, "ui_9s_dark_pill", new Vector2(702f, 70f), new Vector2(0f, baseY - 76f), Color.white, "CtbQueue").rectTransform;
-            RefreshCtbQueueBar();
         }
 
         void RefreshCombatDynamicHud()
@@ -891,11 +907,9 @@ namespace Wujin
             {
                 Vector2 off = UnityEngine.Random.insideUnitCircle * amp * (1f - t / dur);
                 _boardRect.anchoredPosition = _boardBasePos + off;
-                if (_boardFrame != null) _boardFrame.anchoredPosition = _boardBasePos + off;
                 yield return null;
             }
             _boardRect.anchoredPosition = _boardBasePos;
-            if (_boardFrame != null) _boardFrame.anchoredPosition = _boardBasePos;
         }
 
         // ==================== 战后结算、纹章三选一、商队补给与圣泉 ====================
@@ -966,31 +980,26 @@ namespace Wujin
                 LoadCurrentRunNode();
         }
 
-        /// <summary>手绘塔罗圣坛 · 竖版三卡牌并排三选一（严格收在 702 安全宽度内，大字号清晰展示）。</summary>
+        /// <summary>扁平清爽 2D 三卡牌并排三选一（自然战场柔暗衬底 + 3 张宽敞暖米白扁平纹章卡）。</summary>
         void ShowLootChoiceModal()
         {
             var s = Profile.S;
             var choices = s.Run.PendingLootChoices;
 
             UiKit.Clear(UiKit.ModalRoot);
-            var mask = UiKit.RawBox(UiKit.ModalRoot, Vector2.zero, Vector2.zero, new Color(0.05f, 0.07f, 0.12f, 0.90f), ArtCache.White, "TarotLootAltar").rectTransform;
+            var mask = UiKit.RawBox(UiKit.ModalRoot, Vector2.zero, Vector2.zero, new Color(0.09f, 0.13f, 0.18f, 0.78f), ArtCache.White, "TarotLootAltar").rectTransform;
             UiKit.Stretch(mask);
             mask.GetComponent<Image>().raycastTarget = true;
 
-            var bgImg = UiKit.CoverBg(mask, "ui_stage_sanctuary", Theme.Hex("131B2E"), edgeVignetteAlpha: 0.72f, topShadeAlpha: 0.55f);
-            bgImg.color = new Color(0.52f, 0.60f, 0.76f, 0.40f);
-            var dim = UiKit.RawBox(mask, Vector2.zero, Vector2.zero, new Color(0.04f, 0.06f, 0.11f, 0.68f), ArtCache.White, "AltarVignette");
-            UiKit.Stretch(dim.rectTransform);
-
             float yShift = -(UiKit.SafeTopPad() - UiKit.SafeBottomPad()) * 0.25f;
 
-            // 1. 顶部双翼绯红铭牌 + 流派共鸣金色引导条
-            UiKit.WingedPlaque(mask, "纹章圣坛 · 三选一铭刻", new Vector2(0f, yShift + 452f), new Vector2(468f, 94f), 28);
-            UiKit.SectionBanner(mask, "同流派凑齐 2 / 4 枚激活强力棋盘共鸣", new Vector2(648f, 44f), new Vector2(0f, yShift + 372f), false, 20);
+            // 1. 顶部扁平天蓝标题条 + 柠檬黄共鸣提示横幅
+            UiKit.WingedPlaque(mask, "纹章圣坛 · 三选一铭刻", new Vector2(0f, yShift + 432f), new Vector2(448f, 64f), 27);
+            UiKit.SectionBanner(mask, "同流派凑齐 2 / 4 枚激活强力共鸣", new Vector2(648f, 42f), new Vector2(0f, yShift + 362f), false, 20);
 
-            // 2. 中部 3 张竖版塔罗纹章大卡并排陈列（总宽 226*3 + 12*2 = 702，零越界！）
+            // 2. 中部 3 张扁平舒展 2D 纹章大卡并排陈列（224*3 + 14*2 = 700，舒展透气零越界！）
             int count = Mathf.Min(3, choices.Count);
-            float spacing = 236f;
+            float spacing = 238f;
             float startX = -(count - 1) * 0.5f * spacing;
 
             for (int i = 0; i < count; i++)
@@ -1004,7 +1013,7 @@ namespace Wujin
                 string synTag = $"{SrpgCatalog.SynergyName(m.Synergy)} {curSyn + 1}/4";
                 string footTag = m.ExclusiveHero.HasValue
                     ? "★ 本命专属"
-                    : $"{Theme.RarityLabel(m.Rarity)} · 点击铭刻";
+                    : "点击铭刻";
 
                 int capIdx = i;
                 UiKit.TarotEmblemCard(
@@ -1015,9 +1024,9 @@ namespace Wujin
                     synTag,
                     m.Desc,
                     footTag,
-                    new Vector2(228f, 468f),
-                    new Vector2(startX + i * spacing, yShift + 74f),
-                    i * 0.08f,
+                    new Vector2(224f, 438f),
+                    new Vector2(startX + i * spacing, yShift + 82f),
+                    i * 0.07f,
                     () =>
                     {
                         SrpgMeta.ChooseRunLoot(s, capIdx);
@@ -1028,11 +1037,11 @@ namespace Wujin
             }
 
             // 3. 当前已持有纹章统计胶囊
-            var heldPill = UiKit.SlicedBox(mask, "ui_9s_dark_pill", new Vector2(586f, 44f), new Vector2(0f, yShift - 216f), Color.white, "HeldInfo");
-            UiKit.Label(heldPill.transform, $"本局已铭刻纹章：{s.Run.ModIds.Count} 枚  ·  点击任意卡牌直接铭刻", 19, Theme.Gold, Vector2.zero, new Vector2(564f, 38f), TextAnchor.MiddleCenter, true, true);
+            var heldPill = UiKit.SlicedBox(mask, "ui_9s_dark_pill", new Vector2(560f, 42f), new Vector2(0f, yShift - 196f), Color.white, "HeldInfo");
+            UiKit.Label(heldPill.transform, $"本局已铭刻纹章：{s.Run.ModIds.Count} 枚  ·  点击任意卡牌直接铭刻", 19, Color.white, Vector2.zero, new Vector2(540f, 36f), TextAnchor.MiddleCenter, true, true);
 
-            // 4. 底部双操作大按钮
-            UiKit.GlossyBtn(mask, "重随词条", new Vector2(280f, 80f), new Vector2(-172f, yShift - 314f), BtnSkin.Blue, () =>
+            // 4. 底部扁平双操作大按钮
+            UiKit.GlossyBtn(mask, "重随词条", new Vector2(276f, 78f), new Vector2(-172f, yShift - 288f), BtnSkin.Blue, () =>
             {
                 Profile.WatchRewardedAd("loot_reroll", () =>
                 {
@@ -1040,9 +1049,9 @@ namespace Wujin
                     Profile.Save();
                     ShowLootChoiceModal();
                 });
-            }, 26);
+            }, 25);
 
-            UiKit.GlossyBtn(mask, "全收三枚纹章!", new Vector2(332f, 80f), new Vector2(150f, yShift - 314f), BtnSkin.Yellow, () =>
+            UiKit.GlossyBtn(mask, "全收三枚纹章!", new Vector2(332f, 78f), new Vector2(150f, yShift - 288f), BtnSkin.Yellow, () =>
             {
                 Profile.WatchRewardedAd("loot_take_all", () =>
                 {
@@ -1053,7 +1062,7 @@ namespace Wujin
                     UiKit.Toast("已将三枚战棋纹章全部铭刻入阵！");
                     LoadCurrentRunNode();
                 });
-            }, 26, null, true);
+            }, 25, null, true);
         }
 
         void BuildCampShopScreen(ChapterDef ch)
@@ -1316,6 +1325,12 @@ namespace Wujin
             UiKit.RaritySlot(box, 5, iconKey, new Vector2(86f, 86f), new Vector2(-248f, 2f));
             UiKit.Label(box, text, 24, Color.white, new Vector2(36f, 2f), new Vector2(452f, 68f), TextAnchor.MiddleLeft, true, true);
             UiKit.TapArea(box, onClick);
+        }
+
+        void OnDestroy()
+        {
+            CleanupDragVisuals();
+            if (_root != null) Destroy(_root.gameObject);
         }
 
         void ExitToHub()

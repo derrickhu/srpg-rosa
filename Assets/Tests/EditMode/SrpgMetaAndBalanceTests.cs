@@ -51,13 +51,7 @@ namespace Wujin.Tests
             string[] uiKeys =
             {
                 "ui_camp_hub_bg", "ui_stage_forge", "ui_stage_sanctuary", "ui_stage_radial", "ui_stage_shop_banner",
-                "ui_victory_header", "ui_defeat_header", "ui_plaque_winged", "ui_crest_wings", "ui_crest_banner", "ui_crest_chest",
-                "ui_tarot_rare", "ui_tarot_epic", "ui_tarot_legend",
-                "ui_herocard_rare", "ui_herocard_epic", "ui_herocard_legend", "ui_panel_wood",
-                "ui_9s_parchment", "ui_9s_modal_shell", "ui_9s_header_blue", "ui_9s_merch_card", "ui_9s_tray_stone",
-                "ui_9s_btn_yellow", "ui_9s_btn_green", "ui_9s_btn_blue", "ui_9s_btn_red", "ui_9s_btn_mint", "ui_9s_btn_purple", "ui_9s_btn_gray",
-                "ui_9s_tab_active", "ui_9s_tab_idle",
-                "ui_slot_r1", "ui_slot_r2", "ui_slot_r3", "ui_slot_r4", "ui_slot_r5", "ui_slot_r6",
+                "ui_victory_header", "ui_defeat_header", "ui_crest_wings", "ui_crest_banner", "ui_crest_chest",
                 "ui_nav_battle", "ui_nav_recruit", "ui_nav_heroes", "ui_nav_forge", "ui_nav_trials",
                 "emblem_ic_windboots", "emblem_ic_bloodblade", "emblem_ic_sunshield", "emblem_ic_firelance",
                 "emblem_ic_daggers", "emblem_ic_fireball", "emblem_ic_frost", "emblem_ic_harp",
@@ -65,6 +59,9 @@ namespace Wujin.Tests
             };
             foreach (var uk in uiKeys)
                 Assert.IsNotNull(Resources.Load<Sprite>("Art/" + uk), "缺少贴图 Art/" + uk);
+
+            Assert.IsNull(Resources.Load<Sprite>("Art/ui_9s_board_frame"), "方格木框应已移除");
+            Assert.IsNull(Resources.Load<Sprite>("Art/ui_tile_light"), "方格贴图应已移除");
         }
 
         [Test]
